@@ -1,0 +1,130 @@
+# AltToDo
+
+A calm, [Microsoft To Do](https://todo.microsoft.com/)-inspired task manager that works **directly on your Google Tasks**. It is a static single-page app: there is no backend, no database and no app account. Your tasks stay in your Google account and the app stores nothing.
+
+- Live site: <https://meir-pletinsky.github.io/replace-ms-todo/>
+- Specification (single source of truth): [`docs/SPEC.md`](docs/SPEC.md)
+- Owner checklist for the live OAuth set-up and verification: [`docs/PHASE5-LIVE-VERIFICATION.md`](docs/PHASE5-LIVE-VERIFICATION.md)
+
+> **Status:** Phases 0–4 of the spec are implemented and fully unit/integration tested against fakes. Real Google and Microsoft OAuth are **not configured yet**, so the deployed site shows a clear _"Sign-in is not configured for this deployment yet"_ state. Phase 5 (OAuth wiring and live verification) is done by the owner with [`docs/PHASE5-LIVE-VERIFICATION.md`](docs/PHASE5-LIVE-VERIFICATION.md).
+
+## The one rule
+
+Google Tasks is the **only** persistent data service. The **only** application-defined persistent marker is the literal `⭐ ` (star, then a space) at the start of a task title, meaning _Important_. Nothing else is persisted anywhere:
+
+- no `localStorage`, `sessionStorage`, `IndexedDB`, cookies or Cache API (language, theme and "was signed in" are not remembered either);
+- no Google Drive, Sheets, Calendar or Gmail access, no hidden "configuration" task or list, no metadata in notes or titles;
+- no custom server, analytics or telemetry.
+
+Reloading the page forgets all UI state and leaves your Google Tasks data untouched. Access tokens live in memory only.
+
+## Features
+
+Supported (all native Google Tasks fields unless noted):
+
+- Task lists: list, create, rename, delete (with confirmation).
+- Tasks: create, edit title and notes, complete/reopen, delete, **Important** (the `⭐ ` prefix), date-only **due date** (no time, no reminders), one level of **subtasks**.
+- Manual ordering with native positions: drag and drop **plus** a full keyboard alternative (Move up / Move down / Make subtask / Remove from parent), and moving tasks between lists.
+- Views computed in memory: **All**, **Important**, **Planned** (overdue / today / upcoming), **Completed**, per-list view, search (titles and notes) and view-only sorting.
+- The read-only Google `deadline` field is displayed but never modified.
+- Export your tasks as JSON or CSV, and re-import the app's own JSON export (preview, list mapping, duplicate warnings).
+- One-time, read-only **import from Microsoft To Do** (personal accounts) via Microsoft Graph, with a preview and a downloadable report of anything that cannot be carried over.
+- UI in **English, Hebrew (RTL) and Russian**, built with Fluent UI v9, keyboard accessible and tested with axe.
+
+Explicitly **not** supported (they would need storage the app is not allowed to use; see spec §5 and the in-app _About and limitations_ dialog): My Day, list groups, per-list colours/wallpapers/persistent themes, tags and custom priorities, time-of-day reminders, recurring-task editing, notifications while closed, saved filters, attachments/comments, collaboration and assignments, offline editing with replay, cross-device preferences and an import ledger. Tasks assigned from Google Docs/Chat are not shown.
+
+## Constraints worth knowing
+
+- Google's `https://www.googleapis.com/auth/tasks` scope is **sensitive**. Until the app is verified by Google it runs in _Testing_ mode: an "unverified app" warning is shown and only listed test users (max 100) can sign in.
+- Google Identity Services tokens last about an hour and cannot be refreshed silently. When a session expires the app shows a **Reconnect** banner; it never opens a sign-in popup on its own. Pending changes are kept in memory and replayed after you reconnect.
+- Only the exact sequence `⭐ ` (U+2B50 + space) at the start of a title is Important. Native Google Tasks shows it as literal text.
+- The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings.
+
+## Getting started
+
+Requirements: Node.js 22.12 or newer (CI uses Node 24; development is also done on Node 26) and npm.
+
+```sh
+npm ci
+npm run dev:fake   # whole UI against an in-memory fake Google/Microsoft backend, no OAuth needed
+npm run dev        # real adapters; needs the client IDs below
+```
+
+### Configuration
+
+Both values are **public identifiers, not secrets**. Never put a client secret in this app.
+
+| Variable                | Purpose                                                                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Web client ID. Without it the sign-in screen says it is not configured.                                                           |
+| `VITE_MS_CLIENT_ID`     | Microsoft Entra application (client) ID for the Microsoft To Do import. Without it the import wizard says Microsoft sign-in is not configured. |
+
+For local development copy `.env.example` to `.env.local` and fill the values in (`.env`, `.env.local` and other env files are git-ignored). For the deployed site set them as GitHub Actions **repository variables** (see [`docs/PHASE5-LIVE-VERIFICATION.md`](docs/PHASE5-LIVE-VERIFICATION.md)).
+
+## Scripts
+
+| Command                 | What it does                                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Vite dev server on <http://localhost:5173> using the real adapters                                                                     |
+| `npm run dev:fake`      | Dev server with the fake backend and fake auth (development builds only)                                                               |
+| `npm run typecheck`     | `tsc --noEmit` (strict)                                                                                                                |
+| `npm run lint`          | ESLint                                                                                                                                 |
+| `npm run format`        | Prettier (`format:check` verifies only)                                                                                                |
+| `npm test`              | Vitest unit, integration and component tests                                                                                           |
+| `npm run test:coverage` | Same with coverage and the thresholds (≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall) |
+| `npm run e2e`           | Playwright smoke suite against a fake-mode build served by `vite preview`                                                              |
+| `npm run build`         | Type-check and production build into `dist/` (base path `/replace-ms-todo/`)                                                           |
+| `npm run check:bundle`  | Verifies `dist/`: CSP present, only allowed scopes and hosts, no fake backend, no secrets, correct base                                |
+| `npm run verify`        | typecheck, lint, format check, coverage tests, build and bundle check                                                                  |
+
+The first `npm run e2e` needs a browser: `npx playwright install chromium`.
+
+## Testing
+
+Everything runs without any OAuth configuration:
+
+- **Unit** (Vitest + fast-check): the title codec, date and position utilities (including runs under several time zones), tree building, selectors, Graph mappers.
+- **Integration** (Vitest + MSW fake Tasks and Graph APIs): pagination, partial failure, PATCH bodies, `previous`/`parent` chains, 401/403/404/429/5xx handling, ambiguous-create reconciliation, serialised mutations, replay after reconnect, account-switch purge.
+- **Component** (React Testing Library + vitest-axe): views, rows, details, star behaviour, keyboard reorder, banners, import/export wizards, i18n catalogue completeness, RTL and Russian plurals.
+- **Negative scope**: spies assert zero writes to any browser storage; a network guard allows only the expected hosts; source and bundle scans reject Drive/Sheets/Calendar/Gmail scopes, `appDataFolder`, secrets and the fake backend.
+- **Playwright smoke** (fake mode): sign in, create, star, reorder, complete, import preview, downloads under the CSP, and "reload forgets everything".
+
+The acceptance test numbers from spec §11 map to these suites; live checks that need real Google data are listed in the Phase 5 document.
+
+## Architecture
+
+`AuthController` → `TasksApiClient` → `TaskRepository` → selectors → components, each behind an interface so fakes can replace it.
+
+| Folder             | Contents                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `src/domain`       | Title codec, date and position utilities, tree building, selectors                    |
+| `src/api`          | HTTP client (retry, backoff, concurrency cap of 4), Tasks client                      |
+| `src/auth`         | Google Identity Services adapter, session coordinator, auto-refresh                   |
+| `src/data`         | Repository, in-memory cache, serialised mutation queue                                |
+| `src/import`       | Graph client, MSAL adapter, mappers, own-file export/import, import engine and report |
+| `src/ui`           | Fluent UI v9 components, views, wizards                                               |
+| `src/i18n`         | `en`, `he`, `ru` catalogues                                                           |
+| `src/fake`         | In-memory fake Google/Microsoft backends (excluded from production bundles)           |
+| `src/safety`       | Negative-scope, CSP/Pages and bundle-checker tests                                    |
+| `tools`, `scripts` | CSP definition and the production bundle checker                                      |
+| `docs`             | The specification, its archived original and the Phase 5 checklist                    |
+
+## Deployment (GitHub Pages)
+
+The site is published at <https://meir-pletinsky.github.io/replace-ms-todo/> by [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The repository's Pages source is **GitHub Actions**.
+
+On every push to `main` (and every manual run of the workflow on `main`) it runs: type-check, lint, format check, tests with coverage gates, the production build, the bundle checks and the Playwright smoke suite; if all pass it deploys the `dist/` output to Pages. Pull requests run the same checks without deploying.
+
+- The build works **without** client IDs; the sign-in screen then shows a clear "not configured" message.
+- `VITE_GOOGLE_CLIENT_ID` and `VITE_MS_CLIENT_ID` are read from the repository's Actions **variables** (Settings → Secrets and variables → Actions → Variables) at build time. After changing them, run the workflow again (Actions → "CI and deploy" → Run workflow on `main`) to rebuild and redeploy.
+- Vite uses the base path `/replace-ms-todo/`. There is no client-side routing and no `404.html`.
+- GitHub Pages cannot set response headers, so the Content-Security-Policy is delivered with a `<meta http-equiv>` tag. `style-src` includes `'unsafe-inline'` because Fluent UI's CSS-in-JS injects styles at runtime (an accepted, documented trade-off); scripts never allow inline code.
+- `redirect.html` (the Microsoft sign-in redirect page) and `privacy.html` are part of the build output.
+
+## Privacy
+
+The app has no server and sends task data only to Google Tasks (and, during the optional import, reads from Microsoft Graph). See [`privacy.html`](privacy.html) (published at `/replace-ms-todo/privacy.html`).
+
+## License
+
+[MIT](LICENSE)
