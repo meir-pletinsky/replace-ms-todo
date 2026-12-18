@@ -16,7 +16,7 @@ export abstract class AuthStore {
   }
 
   getAccessToken(): string | undefined {
-    return this.state.status === 'signed-in' ? this.token : undefined;
+    return this.token;
   }
 
   markExpired(): void {
