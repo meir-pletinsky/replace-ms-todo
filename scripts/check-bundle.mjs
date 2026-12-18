@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Static checks on the production bundle (spec §2 and §11): no fake backend, no secrets,
+// no forbidden Google scopes/hosts, CSP present, correct GitHub Pages base path.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const FAKE_BACKEND_SENTINEL = 'ALTTODO_FAKE_BACKEND_SENTINEL_7f3a';
+const BASE_PATH = '/replace-ms-todo/';
+const PAGES = ['index.html', 'redirect.html', 'privacy.html'];
+
+const FORBIDDEN = [
+  { pattern: /drive\.googleapis\.com/i, label: 'Google Drive host' },
+  { pattern: /sheets\.googleapis\.com/i, label: 'Google Sheets host' },
+  { pattern: /gmail\.googleapis\.com/i, label: 'Gmail host' },
+  { pattern: /mail\.google\.com/i, label: 'Gmail scope' },
+  { pattern: /googleapis\.com\/auth\/drive/i, label: 'Drive scope' },
+  { pattern: /googleapis\.com\/auth\/spreadsheets/i, label: 'Sheets scope' },
+  { pattern: /googleapis\.com\/auth\/calendar/i, label: 'Calendar scope' },
+  { pattern: /googleapis\.com\/calendar\/v3/i, label: 'Calendar API' },
+  { pattern: /appDataFolder/, label: 'appDataFolder' },
+];
+
+const SECRETS = [
+  { pattern: /GOCSPX-[A-Za-z0-9_-]{10,}/, label: 'Google OAuth client secret' },
+  { pattern: /client_secret/i, label: 'client_secret' },
+  { pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, label: 'private key' },
+  { pattern: /AIza[0-9A-Za-z_-]{35}/, label: 'Google API key' },
+  { pattern: /ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/, label: 'GitHub token' },
+];
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  });
+}
+
+/** @returns {string[]} human-readable problems; empty when the bundle is clean */
+export function checkBundle(distDir) {
+  const problems = [];
+  if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first`];
+
+  for (const page of PAGES) {
+    const path = join(distDir, page);
+    if (!existsSync(path)) {
+      problems.push(`missing ${page}`);
+      continue;
+    }
+    const html = readFileSync(path, 'utf8');
+    if (!/<meta http-equiv="Content-Security-Policy" content="default-src 'none'/.test(html)) {
+      problems.push(`${page}: missing or weak Content-Security-Policy meta tag`);
+    }
+    if (page === 'index.html' && !html.includes(`${BASE_PATH}assets/`)) {
+      problems.push(`index.html: assets are not served from ${BASE_PATH}`);
+    }
+  }
+
+  const textFiles = walk(distDir).filter((f) => /\.(html|js|mjs|css|json|svg|map|txt)$/.test(f));
+  for (const file of textFiles) {
+    const rel = relative(distDir, file);
+    const content = readFileSync(file, 'utf8');
+    if (content.includes(FAKE_BACKEND_SENTINEL)) problems.push(`${rel}: contains the fake backend`);
+    for (const { pattern, label } of FORBIDDEN) {
+      if (pattern.test(content)) problems.push(`${rel}: references ${label}`);
+    }
+    for (const { pattern, label } of SECRETS) {
+      if (pattern.test(content)) problems.push(`${rel}: looks like it embeds a ${label}`);
+    }
+  }
+  return problems;
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const dirArg = process.argv.indexOf('--dir');
+  const distDir = resolve(dirArg > -1 ? (process.argv[dirArg + 1] ?? 'dist') : 'dist');
+  const problems = checkBundle(distDir);
+  if (problems.length > 0) {
+    console.error(`Bundle check failed:\n - ${problems.join('\n - ')}`);
+    process.exit(1);
+  }
+  console.log(`Bundle check passed for ${distDir}`);
+}

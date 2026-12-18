@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-fake
+coverage
+playwright-report
+test-results
+package-lock.json
+docs/archive
+LICENSE
+docs/SPEC.md

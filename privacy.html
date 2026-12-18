@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AltToDo — Privacy</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        line-height: 1.55;
+        max-width: 46rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1,
+      h2 {
+        line-height: 1.25;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>AltToDo privacy</h1>
+      <p>
+        AltToDo is a static web app. It has no server of its own, no analytics, no advertising and
+        no tracking. Your tasks go directly between your browser and the services listed below.
+      </p>
+
+      <h2>What the app can access</h2>
+      <ul>
+        <li>
+          <strong>Google Tasks</strong> &mdash; your task lists and tasks, so that you can view and
+          edit them. This is the only place your task data lives. The app asks for the
+          <code>tasks</code> scope plus basic sign-in identity (<code>openid</code>,
+          <code>email</code>, <code>profile</code>) to show which account is signed in.
+        </li>
+        <li>
+          <strong>Microsoft To Do</strong> (optional, import only) &mdash; if you choose the import
+          wizard, the app reads your task lists with read-only access through Microsoft Graph and
+          copies them into Google Tasks. It never writes to, changes or deletes anything in
+          Microsoft To Do.
+        </li>
+      </ul>
+
+      <h2>What the app stores</h2>
+      <p>
+        Nothing on your device and nothing on any server of ours. The app does not use local
+        storage, session storage, IndexedDB, cookies, or the browser cache for its own data. Access
+        tokens are kept only in memory and disappear when you close or reload the page. The only
+        information the app stores anywhere is the &ldquo;&#11088;&rdquo; prefix on a Google Tasks
+        title, which marks a task as important, and it is stored by Google Tasks together with the
+        task.
+      </p>
+
+      <h2>What the app never touches</h2>
+      <p>
+        Google Drive, Google Sheets, Google Calendar, Gmail, and any custom backend are never used.
+      </p>
+
+      <h2>Third parties</h2>
+      <p>
+        Google and Microsoft process your data under their own privacy policies when you sign in to
+        their services. The app is hosted on GitHub Pages, which serves the static files.
+      </p>
+
+      <h2>Signing out and revoking access</h2>
+      <p>
+        Signing out clears everything held in memory and revokes the Google access token. You can
+        also remove access at any time from your Google account permissions page.
+      </p>
+
+      <p><a href="./">Back to AltToDo</a></p>
+    </main>
+  </body>
+</html>
