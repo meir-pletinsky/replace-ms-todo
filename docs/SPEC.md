@@ -1,0 +1,499 @@
+# AltToDo — a Microsoft To Do-inspired client for Google Tasks
+
+**Version 5.1 | 18 December 2026 | Implementation specification (corrected V5)**
+
+> **Decisive constraint (unchanged from V5):** Google Tasks API is the **only persistent data service**. The **only application-defined persistent marker** is the literal `⭐ ` at the beginning of a task title, denoting Important. Do **not** store application metadata in Google Drive (`appDataFolder` or otherwise), Sheets, Calendar, a configuration task/list, notes, descriptions, extra prefixes, IDs encoded in titles, localStorage/IndexedDB/cookies/Cache API, or a custom backend. The ordinary Google Tasks `notes` field remains available **solely for user-authored notes**. Native list and task fields are not application metadata.
+
+This version corrects V5 against the official Tasks API reference, records the product decisions taken on 18 December 2026, adds the Microsoft To Do import, internationalisation, GitHub Pages hosting and a test strategy. Appendix A lists every change from V5.
+
+Features unable to meet the constraint are explicitly **unsupported**, not simulated by hidden storage.
+
+## 0. Decisions recorded (18 December 2026)
+
+| Topic | Decision |
+|---|---|
+| App name | **AltToDo** (code/repo name `replace-ms-todo`). Must not contain "Google" or "Microsoft". |
+| Microsoft To Do migration | **Read-only, one-time import via Microsoft Graph** (§9.2), personal Microsoft accounts. Permitted exception to "Google only" network access, limited to the import wizard. |
+| Google identity | Request `https://www.googleapis.com/auth/tasks` **plus** non-sensitive `openid email profile`, to show the account and detect account switches reliably (§2). |
+| UI library | **Fluent UI React v9** (`@fluentui/react-components`). |
+| UI languages | **English, Hebrew, Russian** (RTL-aware). |
+| Hosting | **GitHub Pages** project site `https://meir-pletinsky.github.io/replace-ms-todo/`, deployed by GitHub Actions. |
+| Git workflow | Commit directly to `main`. |
+| Delivery order | Implement and **unit-test everything first** against fakes; configure real Google/Microsoft OAuth afterwards and run the live verification checklist (§12, Phase 5). |
+| Defaults assumed (no override requested) | Completing a parent does **not** cascade to subtasks; assigned tasks are not shown (`showAssigned=false`); imported lists get a new Google list, name collisions suffixed `(imported)`; Microsoft "Flagged emails" list is skipped unless ticked in the import preview. |
+
+## 1. Product goal
+
+Create a responsive, accessible static web app inspired by Microsoft To Do, authenticated with a consumer Google account, operating directly on that user's Google Tasks data. Interoperability with the native Google Tasks UI takes priority over feature parity with Microsoft To Do.
+
+**Principles**
+1. Google Tasks owns all persisted records and native ordering.
+2. A task's existing title stays human-readable in native clients.
+3. `⭐ ` is the **one** application-specific persistent convention.
+4. All other supported behaviour is either native Google Tasks functionality or a stateless derived view.
+5. Do not silently substitute a different feature for a missing Microsoft To Do feature.
+6. Browser memory may hold current UI state and an in-memory cache, but **no persistence** of app-specific preferences or state (including language, theme and "was signed in").
+7. No application database, server API, Drive scopes, or background automation.
+
+## 2. Architecture and stack
+
+- Static SPA: **TypeScript (strict) + React + Vite + Fluent UI v9**. Tests: **Vitest, React Testing Library, MSW, fast-check, vitest-axe**, plus a Playwright smoke suite running against fakes (§11).
+- Layers: `AuthController` → `TasksApiClient` → `TaskRepository` → selectors/view models → components. Every layer depends on an interface so a fake can replace it.
+- Suggested layout: `src/domain` (title codec, date utils, position compare, tree building, selectors), `src/api` (HTTP, retry, Tasks client), `src/auth` (Google, Microsoft, fake), `src/data` (repository, cache, mutation queue), `src/import` (Graph importer, mappers, export/import files), `src/ui`, `src/i18n`, `docs/`.
+- In-memory normalised cache keyed by `(taskListId, taskId)`; invalidated/refreshed after mutations.
+- In-memory request queue, retry/backoff, abort controller, **concurrency cap of 4 requests** in flight. No persisted mutation queue.
+- No PWA offline editing. A service worker is not required; if added it may cache only static build assets and never authenticated responses.
+- **Fake mode** (`VITE_FAKE_BACKEND=1`, development/test builds only, stripped from production bundles): in-memory fake auth and fake Tasks backend seeded with sample data so the whole UI and the Playwright smoke suite work before any OAuth configuration. A build-time check must fail if the production bundle contains the fake backend.
+- Configuration: `VITE_GOOGLE_CLIENT_ID`, `VITE_MS_CLIENT_ID` (public identifiers, not secrets). **Never embed a client secret.**
+
+### Google Cloud setup (performed after unit-test phases, see Phase 5)
+
+1. Create/select a Google Cloud project; enable Google Tasks API.
+2. Configure the OAuth consent screen (app name AltToDo) in **Testing** mode with the owner as a test user. `…/auth/tasks` is a **sensitive scope**: an unverified app shows a warning screen and is limited to 100 test users. Public availability requires Google verification and a published privacy policy (may be hosted on the Pages site).
+3. Create a **Web application** OAuth client ID. Authorised JavaScript origins: `https://meir-pletinsky.github.io` (**origin only, no path**) and `http://localhost:5173` for development.
+4. Load GIS (`https://accounts.google.com/gsi/client`); initialise the token client with scopes `https://www.googleapis.com/auth/tasks openid email profile`.
+5. Obtain the access token after a user gesture; call the Tasks API with `Authorization: Bearer <token>`; read identity from `https://www.googleapis.com/oauth2/v3/userinfo`.
+6. Handle consent denial, popup blocked/closed (`error_callback`), expiry, account switching and revocation (`google.accounts.oauth2.revoke` on sign-out).
+7. Keep access tokens **in memory only**.
+
+### Session and account handling
+
+- Tokens last about one hour and the GIS token model has no refresh token; renewing requires a popup that browsers allow only inside a user gesture.
+- The app must **never** open the popup automatically (for example from a background refresh). On 401 it shows a **"Session expired — Reconnect"** banner, keeps pending mutations in memory and, after the user reconnects, replays them (a 401 means the request was not processed, so replay is safe), then performs a full refresh.
+- After every (re)connect compare the userinfo `sub` with the previous one. If it differs, discard all in-memory data and any queued mutations before rendering the new account.
+- Sign-out revokes the token, clears all in-memory data and returns to the sign-in screen.
+
+### Hosting on GitHub Pages
+
+- Vite `base: '/replace-ms-todo/'`; all asset URLs relative to the base.
+- No URL routing: view selection is in-memory state (Pages has no SPA fallback and UI state is not persisted). A `404.html` is not required.
+- GitHub Pages cannot set response headers, so the Content-Security-Policy is delivered with a `<meta http-equiv>` tag (no `frame-ancestors`; `Cross-Origin-Opener-Policy` cannot be set and is not needed for the GIS popup). Policy intent: `script-src 'self' https://accounts.google.com/gsi/client` (never `'unsafe-inline'` for scripts); `connect-src 'self' https://tasks.googleapis.com https://www.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com`; `frame-src https://accounts.google.com`; `img-src 'self' data: https://*.googleusercontent.com`; `style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style` (Fluent UI's CSS-in-JS needs inline styles; this trade-off is accepted and documented).
+- Deploy with a GitHub Actions workflow (build, test, then Pages deploy on push to `main`). Pages source is "GitHub Actions". The Microsoft redirect page `redirect.html` is part of the build output.
+- The repository is public; Pages is free.
+
+## 3. Allowed persistent data model
+
+### Native `TaskList`
+- `id`, `title`, `updated`, `etag`, and API-managed fields.
+- Create, rename, delete and list task lists using native operations. The default list may refuse deletion; surface the API error rather than hard-coding a rule.
+- No list-group marker, colour convention, configuration list or custom properties.
+
+### Native `Task`
+- `id`, `title`, `notes`, `status`, `due`, `deadline`, `completed`, `deleted`, `hidden`, `parent`, `position`, `updated`, `etag`, `links`, `webViewLink`, `assignmentInfo`.
+- `status` is `needsAction` or `completed`.
+- **`due` is a date-only scheduled day.** The API discards any time portion and cannot read or write a time of day. It is serialised as an RFC 3339 timestamp at UTC midnight. The app **must treat the `YYYY-MM-DD` part as a calendar date with no time-zone conversion** (§7 date rules).
+- **`deadline`** (`{date:{year,month,day}}`) is a separate native field meaning "must be done by". The app **displays it read-only** when present, never writes, clears or overwrites it, and never treats it as `due`.
+- `parent` and `position` are read-only in resource bodies; use `tasks.insert`/`tasks.move` query parameters.
+- `position` is a digit string compared **lexicographically as a string** (never parsed to a number; values exceed safe integer range).
+- `notes`: user content only, maximum **8,192 characters**; assigned-from-Docs tasks cannot have notes. Never append machine metadata.
+- `title`: maximum **1,024 characters including the star prefix**. Count in UTF-16 code units (`string.length`), which is conservative.
+- At most **2,000 subtasks per task**. Treat nesting as **one level** (as in the native UI): the app creates only one level and renders deeper data it may read without failing; the live spike (Phase 5) confirms the API behaviour.
+- Assigned, hidden and repeating tasks have API restrictions (see §6 Move rules).
+
+### Star protocol: the only exception
+
+| State | Exact stored `title` | Shown in app |
+|---|---|---|
+| Not important | `Sample Task Title` | `Sample Task Title` |
+| Important | `⭐ Sample Task Title` | star control active + `Sample Task Title` |
+| Unstarred again | `Sample Task Title` | star control inactive + `Sample Task Title` |
+
+Rules:
+- Only the exact leading sequence U+2B50 followed by U+0020 is recognised. `⭐` followed by U+FE0F, other emoji, or `⭐` without a following space are **not** Important (documented limitation).
+- Match **once**, at position 0. Do not remove any other emoji or whitespace.
+- Toggling on prepends `⭐ ` if absent; toggling off removes **one** exact prefix.
+- **Starring requires non-empty title text.** A stored `⭐ ` with nothing after it could be trimmed by a client and silently lose the star, so the star control is disabled for empty titles (tooltip explains why).
+- Renaming edits the displayed core title and preserves the star state. If the user types text that itself begins with `⭐ ` into a non-important task, the stored title begins with `⭐ ` and the task becomes Important by the documented convention; the UI **always re-derives state from the server response** after any write instead of trusting local assumptions.
+- Inserting a normal task stores exactly the entered plain title.
+- If a native client edits the prefix, the app reflects it on the next refresh.
+- A legitimate user title beginning with `⭐ ` is interpreted as Important; no escaping or extra metadata is introduced.
+- A title with two prefixes is Important; unstarring removes only the first, leaving the second as user content.
+- Validate the 1,024 limit **including the prefix** before saving. A failed update reverts the optimistic star UI and reports the failure.
+
+```ts
+const STAR = '⭐ ';
+export function decodeTitle(raw: string) {
+  const important = raw.startsWith(STAR);
+  return { important, text: important ? raw.slice(STAR.length) : raw };
+}
+export function encodeTitle(text: string, important: boolean) {
+  return important ? STAR + text : text;
+}
+export function setStarOnRawTitle(raw: string, important: boolean) {
+  const current = decodeTitle(raw);
+  return encodeTitle(current.text, important);
+}
+```
+
+Do not use JSON, base64, URL encoding, zero-width characters, hidden delimiters, task notes, or any other storage trick.
+
+## 4. Feature matrix: supported
+
+| Feature | Behaviour and storage | Constraints |
+|---|---|---|
+| Google authorisation | GIS token client + Tasks API | Renewal needs a user gesture (§2) |
+| List all task lists | `tasklists.list` | Handle pagination |
+| Create/rename/delete lists | Native tasklists API | Confirm destructive operations |
+| Create/edit/delete tasks | Native tasks API | Validate and surface API errors |
+| Complete/reopen tasks | Native `status` | Completion time is API-managed; reopen must null `completed` |
+| Important smart view | Filter title prefix `⭐ ` across lists | Star is text in native Google Tasks |
+| Notes | Native `notes` | User-authored plain text, ≤ 8,192 chars |
+| Scheduled date | Native `due` | Date only, no time or reminder |
+| Deadline (read-only) | Native `deadline` | Displayed, never edited |
+| Subtasks | Native `parent` | One level; Google API restrictions apply |
+| Manual order | Native `position`, `tasks.move` | String-compare positions among siblings |
+| Reparent/reorder | `tasks.move` | Keyboard alternative required (§7) |
+| Move between lists | `tasks.move` + `destinationTasklist` | Some task types restricted |
+| All | Read tasks from every list, merge in memory | No extra persistence |
+| Planned | Client-side filter on `due` | Overdue / today / upcoming sections |
+| Completed | Client-side filter on status | Fetch hidden completed items |
+| Search | Client-side over **loaded** tasks | Never claim global results before all pages load |
+| Sort views | Client-side title/date/importance/completed | Does not change native order |
+| List task count | Derived from fetched tasks | Clarify completed vs incomplete |
+| Refresh/sync | Re-fetch authoritative records | Explicit stale/error indicators |
+| Export | Download JSON/CSV of fetched native fields | No persistent metadata |
+| Import from export file | Re-create lists/tasks from the app's own export | Preview, mapping, duplicate warnings |
+| **Import from Microsoft To Do** | Read-only Graph import (§9.2) | One-time, in-memory tokens, no ledger stored |
+| Internationalisation | English, Hebrew, Russian; RTL layout | Language is session state only |
+
+### Smart view definitions
+
+- **Important:** incomplete tasks from all fetched lists whose raw title begins exactly `⭐ `.
+- **Planned:** incomplete tasks with a present `due`; group overdue / today / upcoming by comparing the due `YYYY-MM-DD` with the viewer's **local** calendar date (lexical comparison).
+- **All:** incomplete tasks across all lists, grouped by list or date as a UI option.
+- **Completed:** completed tasks across all lists including hidden ones; visually separate from active tasks.
+- **Search:** case-insensitive, locale-aware match against decoded title and user notes, with an option to include completed tasks.
+- **List:** top-level tasks in native `position` order with nested subtasks in native sibling order.
+- **Outside the List view** subtasks appear as flat rows with a parent-title breadcrumb. **Completing a parent does not cascade**; rows show a `done/total` subtask indicator.
+
+None of these views creates or stores membership metadata.
+
+## 5. Explicitly unsupported features
+
+Out of scope even if Microsoft To Do, Google's first-party UI or an alternative backend can offer them. Do not implement them with local persistence, configuration tasks, encoded titles or notes.
+
+| Feature | Why unsupported |
+|---|---|
+| **My Day** with manual membership and daily reset | No native membership/date field; also not exposed by Microsoft Graph |
+| List groups/folders | No group hierarchy in native tasklist resource |
+| Per-list colours, wallpapers, persistent themes | No native fields; theme follows the system and is not persisted |
+| Tags, categories, labels, custom priorities | No native fields; `⭐ ` covers only binary Important |
+| Reminders at a specific time | `due` has no time; no reminder field |
+| Custom recurring-task editing | No recurrence-rule field managed by this app |
+| Notifications while the app is closed | Needs background processing |
+| Persisted custom sorting independent of native order | Needs extra settings |
+| Saved filters, smart lists, saved searches | Need metadata/preferences |
+| Pinned tasks separate from Important | No additional marker permitted |
+| Rich descriptions, comments, attachments | Not writable native task features |
+| Shared lists, collaboration, assignments created by the app | No general collaboration feature |
+| Durable offline editing with replay | Would need a persisted queue |
+| Cross-device preferences (including UI language) | No allowed persistent place |
+| Microsoft creation dates, reminders, repeat rules, categories, steps' timestamps, attachments, linked resources, groups | Cannot round-trip into native fields; reported in a downloadable import report, **never** silently encoded into Tasks |
+| Activity audit trail | `updated`/`completed` insufficient |
+| Persistent import ledger / "already imported" memory | Would need storage; duplicate warnings are session-only |
+| Incremental sync via `updatedMin` | Not needed for v1 (full refresh only) |
+| Showing Docs/Chat **assigned** tasks | `showAssigned` is off in v1; this differs from the native UI and is disclosed |
+
+**Nuance:** display available basic fields without claiming to manage unsupported recurrence or reminder data; never infer, rewrite or erase fields the API does not expose. For repeating or assigned tasks, disable incompatible edits instead of risking data loss.
+
+### What is not an unsupported feature
+
+- **Planned** is computed from `due`.
+- **Important** uses the permitted `⭐ ` prefix.
+- **Manual ordering** is native via `position` + `tasks.move`.
+- **Subtasks** are native, though not equivalent to every Microsoft To Do "Steps" workflow.
+- **Temporary UI state** (selected view, expanded row, sort dropdown, search query, language, in-memory cache) is allowed but resets on reload.
+
+## 6. REST integration
+
+Base API: `https://tasks.googleapis.com/tasks/v1`. Courtesy quota: 50,000 queries/day per project; avoid polling beyond the rules below.
+
+| Action | Method/path |
+|---|---|
+| List task lists | `GET /users/@me/lists` |
+| Create list | `POST /users/@me/lists` |
+| Rename list | `PATCH /users/@me/lists/{listId}` |
+| Delete list | `DELETE /users/@me/lists/{listId}` |
+| List tasks | `GET /lists/{listId}/tasks` |
+| Create task | `POST /lists/{listId}/tasks` (supports `parent`, `previous`) |
+| Update task | `PATCH /lists/{listId}/tasks/{taskId}` |
+| Delete task | `DELETE /lists/{listId}/tasks/{taskId}` |
+| Get task | `GET /lists/{listId}/tasks/{taskId}` |
+| Move/reorder | `POST /lists/{listId}/tasks/{taskId}/move` |
+| Clear completed | `POST /lists/{listId}/clear` (optional, confirm first) |
+
+### Fetch all tasks safely
+
+1. Page through `tasklists.list` using `nextPageToken`, `maxResults=100`.
+2. For each list page through `tasks.list` with `maxResults=100`.
+3. Set `showCompleted=true` and `showHidden=true` (first-party completed tasks need `showHidden`); `showDeleted=false`; `showAssigned=false`.
+4. Do not label search results or counts complete until every page of every list has loaded.
+5. Atomically replace the in-memory snapshot after a successful full refresh; report partial failures (a list that failed to load is shown as failed, never as empty).
+6. At most 4 requests in flight.
+
+### Create a normal / important task
+
+```http
+POST /tasks/v1/lists/{listId}/tasks
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"title":"Sample Task Title","notes":"Optional user note","status":"needsAction"}
+{"title":"⭐ Sample Task Title","status":"needsAction"}
+```
+
+`tasks.insert` places a new task **first** among its siblings unless `previous` is supplied. Importers and any bulk creation must insert sequentially, passing the previously inserted sibling as `previous` (and `parent` for subtasks) to preserve order.
+
+### Field-write rules (PATCH semantics)
+
+- Patch only fields the user changed; never send the full decoded title on non-title edits.
+- **Reopen** a task with `{"status":"needsAction","completed":null}`.
+- **Clear a due date** with `{"due":null}`. **Set** it as `YYYY-MM-DDT00:00:00.000Z`.
+- Never write `position`, `parent` or `deadline` directly.
+
+### Reorder and move
+
+`tasks.move` with `previous=<siblingTaskId>` (omit for first), `parent=<parentTaskId>` for nesting, `destinationTasklist` for list-to-list moves. Restrictions the UI must pre-empt by **disabling** the action (not by failing):
+- The `parent` and `previous` tasks must exist in the list and **must not be hidden**.
+- **Assigned or repeating tasks** cannot be parents or become subtasks.
+- **Completed-and-hidden tasks cannot be nested** and can only be moved to the first position.
+- Repeating tasks cannot currently move between lists.
+- Respect the 2,000-subtasks-per-task limit.
+
+### Updates and conflicts
+
+- For starring, GET a fresh title immediately before patching to avoid clobbering a native edit.
+- Track `etag`/`updated`; use conditional writes only where verified in the live spike. Never claim transactional guarantees.
+- Serialise mutations for the same task; undo optimistic UI on failure and re-derive from the response.
+- Exponential backoff with jitter on 429/5xx; 401 → reconnect banner (§2); 403 → permission message; 404 → remove stale record.
+- **Never retry a creation blindly after an ambiguous timeout**: refresh the list, look for the likely created item, and offer reconciliation to avoid duplicates.
+- Sync state indicator: `up to date`, `updating`, `error`.
+- Automatic refresh only on explicit user request, window focus (rate-limited, minimum 60 s apart) and a visible-tab interval of at least 5 minutes, **never** while the token is expired or the account state is ambiguous.
+
+## 7. UI specification
+
+### Responsive layout
+**Wide:** collapsible left navigation, central task list, optional right details panel. **Narrow:** navigation drawer, full-width rows, details in an accessible sheet.
+
+### Sidebar
+- Views: **All**, **Important**, **Planned**, **Completed**.
+- User lists below a divider with native names and counters; add list; rename/delete from a context menu.
+- Do **not** show My Day, Groups, Reminders, Recurrence, Themes or Tags as functioning items.
+- Account chip (name/email/avatar from userinfo), Reconnect, Sign out, language selector, Import and Export entries.
+
+### Task row
+- Completion checkbox; star button; decoded title; due-date indicator; subtask count (`done/total`); optional list name; read-only deadline badge when present.
+- Drag handle where native manual order is available. **Keyboard/non-drag alternative required** (Move up, Move down, Make subtask, Remove from parent) to satisfy WCAG 2.2 dragging-movements. No drag in computed sorted views unless clearly switching back to Manual.
+- Selecting opens details; inline title editing preserves star.
+
+### Details panel
+- Editable decoded title and star toggle; date-only picker with clear action (no time picker); user notes editor; subtasks list with add/edit/complete/delete/reorder; move between lists when supported; delete with confirmation and cascade warning; surface API restrictions.
+
+### Search and sorting
+- In-memory search across loaded lists, debounced, with a notice while loading is incomplete.
+- View-only sorting by title, due date, completion and importance; `Manual` uses native positions and dragging calls the server.
+
+### Date rules (corrected)
+- Parse `due` by taking its `YYYY-MM-DD` prefix; **do not** create a local `Date` from the timestamp.
+- Format for display with `Intl.DateTimeFormat` using `timeZone: 'UTC'` on a UTC-midnight date built from that prefix, so the same calendar day shows in every time zone.
+- "Today" is the viewer's local calendar date; compare dates lexically as `YYYY-MM-DD`.
+
+### Internationalisation and accessibility
+- Fluent UI v9 `FluentProvider` with `dir` set from the active language; layout uses logical properties so Hebrew renders right-to-left.
+- Catalogues for `en`, `he`, `ru` with ICU plural rules (Russian has three forms). A test fails if any catalogue lacks a key present in `en`.
+- Initial language from `navigator.languages`; in-session switcher; **not persisted**.
+- Task titles, notes and list names render with `dir="auto"` so mixed Hebrew/Russian/English text lays out correctly regardless of UI direction.
+- Keyboard navigation, visible focus, ARIA labels, live-region feedback for mutations, touch targets ≥ 44 px, screen-reader semantics, reduced motion, empty/error/loading states. Theme follows `prefers-color-scheme`; no persisted preference.
+- Dates and numbers use the active locale.
+
+## 8. Data integrity and native-client interoperability
+
+- Never replace the full raw title with decoded text during a non-title edit.
+- Only the user's explicit star action (or an explicit import of Important) may add/remove the exact `⭐ ` marker.
+- Native Google Tasks displays the prefix as literal text, intentionally.
+- External native edits to any field are authoritative on refresh.
+- Preserve unrecognised native values by using PATCH, never whole-object replacement. `deadline`, `links`, `assignmentInfo` are never modified.
+- Do not touch assigned or recurrent tasks beyond clearly supported operations.
+- Delete only after explicit confirmation; no hidden migration transforms.
+
+## 9. Migration / import / export
+
+### 9.1 Export and re-import of the app's own file
+- User-initiated download of readable JSON (optionally CSV): raw `title`, list/task IDs, `status`, `due` (as `YYYY-MM-DD`), `notes`, parent relationship, order, `deadline` (informational). Format name and version in the header (`alttodo-export` v1).
+- Import of that file: preview, list mapping, duplicate warnings, create native lists/tasks only; Important becomes exactly `⭐ `.
+
+### 9.2 Microsoft To Do import (read-only, via Microsoft Graph)
+
+**Authentication**
+- `@azure/msal-browser` auth-code + PKCE in a **popup**, authority `https://login.microsoftonline.com/consumers` (personal accounts), delegated scope **`Tasks.Read` only**. Entra app registration: platform *Single-page application*, redirect URIs `https://meir-pletinsky.github.io/replace-ms-todo/redirect.html` and `http://localhost:5173/redirect.html`, supported account type *Personal Microsoft accounts only*.
+- MSAL cache must be **in-memory only** (no `localStorage`/`sessionStorage`); if the chosen MSAL version cannot guarantee that, implement a minimal PKCE flow instead. Tokens are discarded when the wizard finishes, is cancelled, or the page unloads.
+- Microsoft hosts (`login.microsoftonline.com`, `login.live.com` in the popup, `graph.microsoft.com`) may be contacted **only while the Import wizard is open and after the user starts Microsoft sign-in**. Nothing is ever written to Microsoft.
+
+**Read**
+- `GET https://graph.microsoft.com/v1.0/me/todo/lists`; tasks via `/me/todo/lists/{id}/tasks` (use `$expand=checklistItems` where supported, otherwise `/checklistItems` per task); follow `@odata.nextLink` until exhausted; retry 429 honouring `Retry-After`.
+
+**Mapping**
+
+| Microsoft | Google Tasks | Notes |
+|---|---|---|
+| list `displayName` | new task list (user may map to an existing list or skip) | Name collision default: create `"<name> (imported)"`; `wellknownListName=flaggedEmails` skipped unless ticked |
+| task `title` | `title` | `importance=high` → prefix `⭐ `; `normal`/`low` → no prefix; overflow of 1,024 (with prefix) is truncated at a code-point boundary and reported |
+| `body.content` | `notes` | `contentType=text` verbatim; `html` converted to plain text with an inert `DOMParser` (no script execution), line breaks preserved; overflow of 8,192 truncated and reported; formatting loss reported |
+| `status=completed` | `status=completed` | Original `completedDateTime` is dropped (API-managed) and reported |
+| other statuses (`notStarted`, `inProgress`, `waitingOnOthers`, `deferred`) | `needsAction` | Non-`notStarted` reported |
+| `dueDateTime` | `due` (date only) | Take the date part of `dateTime` as stated, no zone conversion; time of day reported as lost |
+| `checklistItems` (Steps) | subtasks (title=`displayName`, `isChecked`→completed) | Inserted in order with `parent` + `previous` |
+| `reminderDateTime`/`isReminderOn`, `recurrence`, `categories`, `createdDateTime`, `hasAttachments`, `linkedResources` | **dropped** | Listed in the downloadable import report |
+
+**Wizard flow**: sign in → read → **preview** (lists, counts, mapping choices, duplicate warnings for same title + due in an existing list, truncation and dropped-field summary) → user confirms → sequential, cancellable creation with progress → completion screen with a downloadable report (CSV/JSON) of dropped fields and failures.
+
+**Safety**
+- Creation order and idempotency per §6 (`previous` chain; ambiguous timeouts trigger a refresh-and-reconcile, never a blind retry).
+- Imports are **not idempotent across sessions** (no ledger may be stored); the wizard warns that running it twice duplicates tasks unless "merge into existing list" with duplicate warnings is chosen. Never auto-delete duplicates.
+- Never claim complete fidelity with Microsoft To Do.
+- Write concurrency ≤ 2; honour 429 backoff.
+
+## 10. Security, privacy, quotas and error handling
+
+- HTTPS only (Pages), CSP via meta tag (§2), safe text rendering (never `innerHTML` with task text; notes may be linkified with `rel="noopener noreferrer"`).
+- Google consent: Tasks plus `openid email profile`. **No** Drive, Sheets, Calendar or Gmail scopes.
+- Never write OAuth credentials/tokens to files, telemetry, URLs, `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API or persistent logs.
+- No analytics or third-party transmission of task data.
+- Confirm list deletion and clear-completed.
+- Observe quotas and pagination (§6 refresh rules).
+- If a service worker exists it must not cache authenticated responses or task data.
+- Clear in-memory user data immediately on sign-out or account switch.
+- Production bundle must contain no secrets and no fake backend.
+
+## 11. Test strategy and acceptance tests
+
+### Automated test strategy (all runnable with no OAuth configured)
+
+- **Unit (Vitest + fast-check):** title codec (property tests: round-trip, single-prefix removal, two-prefix case, emoji/FE0F negative, 1,024 boundary with prefix, empty-title rule), date utilities incl. runs under `TZ=America/Los_Angeles`, `Asia/Jerusalem` and `Pacific/Kiritimati`, string-position comparison with 20-digit values, tree building/flattening, selectors, Graph mappers.
+- **API client/repository integration (Vitest + MSW fake Tasks API):** pagination, partial failure, PATCH bodies (`completed:null`, `due:null`), `previous`/`parent` chains, move restrictions, 401/403/404/429/5xx behaviour, ambiguous-create reconciliation, serialised per-task mutations, replay after reconnect, account-switch purge.
+- **Component tests (RTL + vitest-axe):** views, task row, details panel, star behaviour, keyboard reorder alternative, sign-in/expired banner, import wizard, i18n (`en`/`he`/`ru` catalogue completeness, `dir`, Russian plurals).
+- **Negative-scope tests (automated):** a fetch/XHR/WebSocket interceptor asserts only allow-listed hosts are contacted (Google hosts always; Microsoft hosts only inside the import wizard after sign-in starts); spies on `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches` assert **zero writes** for the full test suite; a source/bundle scan asserts no Drive/Sheets/Calendar/Gmail scope strings and no `appDataFolder`.
+- **Playwright smoke (fake mode):** sign in (fake), create/star/complete/reorder/import preview, reload loses UI state.
+- **Coverage gates:** ≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall.
+- **CI:** type-check, lint, unit/integration, build, bundle checks, then Pages deploy on `main`.
+
+### Title and star (required)
+
+1. A new normal task is written with title exactly `Sample Task Title`.
+2. Starring it patches the title to `⭐ Sample Task Title`.
+3. Unstarring restores exactly `Sample Task Title`.
+4. Refreshing or using another browser reproduces Important from the literal prefix.
+5. A task externally edited to begin with `⭐ ` appears important after refresh.
+6. Editing notes, due date or completion leaves the raw title untouched.
+7. Renaming a star-prefixed task preserves exactly one application-added leading marker.
+8. An unrelated emoji, `⭐` without a following space, or `⭐`+U+FE0F is not Important.
+9. A title at maximum length fails safely if starring would exceed 1,024 characters.
+10. No app-metadata-like strings are ever inserted into title or notes.
+33. Starring a task with an empty title is disabled.
+
+### Native functionality (required)
+
+11. All lists and all task pages load; partial API failures are distinguishable from zero tasks.
+12. Create, edit, complete, reopen and delete a task; verify in native Google Tasks.
+13. Create and rename a list; verify in native Google Tasks.
+14. Create and reorder subtasks; verify parent and positions after resynchronising.
+15. Drag reorder a task, reload, confirm native order persists.
+16. Planned uses `due` only; no reminder-time UI appears.
+17. Important/All/Completed are correct across multiple lists.
+18. Search includes notes and handles Unicode plus paginated results.
+19. Completed tasks from first-party clients are fetched (`showCompleted`+`showHidden`).
+20. 401, 403, 404, 429 and 5xx recover without duplicate inserts.
+21. Concurrent native edits cause refresh/reconciliation, not silent clobbering.
+22. Export/import round-trip preserves only supported native fields and the star convention; omissions are reported.
+29. A `due` of `2026-12-18T00:00:00.000Z` displays as 18 December in every time zone, and "Planned" grouping uses the local calendar date.
+30. Reopening sends `completed:null`; clearing a due date sends `due:null`.
+31. Sibling order uses string comparison of `position` (including 20-digit values).
+32. A 401 shows the Reconnect banner, opens no popup without a user gesture, replays pending mutations exactly once after reconnect, and an account change (different `sub`) purges all in-memory data.
+34. Move actions are disabled for hidden, assigned, repeating and completed-hidden tasks as per §6.
+35. Read-only `deadline` is displayed and never modified by any write.
+
+### Microsoft import (required)
+
+36. Graph fixtures map as specified in §9.2: importance→⭐, Steps→subtasks, html→plain text, due date without zone shift, completion, truncation, dropped-field report.
+37. Import creation uses a `previous` chain so order is preserved; an ambiguous timeout does not duplicate.
+38. Microsoft tokens are never persisted and Microsoft hosts are contacted only inside the import wizard.
+
+### UX quality (required)
+
+39. `en`/`he`/`ru` catalogues are complete; Hebrew renders `dir="rtl"`; Russian plurals correct; titles use `dir="auto"`.
+40. vitest-axe reports no violations on the main views; every drag action has a keyboard alternative.
+41. The Pages build uses base `/replace-ms-todo/`, ships a CSP meta tag and `redirect.html`, contains no secrets or fake backend.
+
+### Negative scope checks (required)
+
+23. Network allow-list: only Google Tasks/GIS/userinfo hosts, plus Microsoft hosts inside the import wizard; never Drive, Sheets, Calendar, Gmail or a custom server.
+24. No `appDataFolder`, config list/task, JSON/base64 title prefix or notes metadata.
+25. No task/app metadata or tokens in browser persistent storage; no persistent offline queue.
+26. No feature labelled My Day, groups, reminder time, recurrence editor or tags in functional UI.
+27. Reloading forgets ephemeral UI state but does not alter Google Tasks data.
+28. Native Google Tasks shows every saved task title as legible text.
+
+### Traceability
+
+| Group | Automated before OAuth | Live check after OAuth (Phase 5) |
+|---|---|---|
+| Star/codec 1–10, 33 | all | 4, 5, 28 confirm against real Google data |
+| Native 11, 16–18, 20, 22, 29–32, 34–35 | all (MSW fake) | 12–15, 19, 21 require real Google data |
+| Microsoft 36–38 | all (fixtures) | one real personal-account import dry run |
+| UX 39–41 | all | visual review on desktop and mobile |
+| Negative 23–27 | all | 28 manual in native Google Tasks |
+
+## 12. Delivery phases
+
+**Phase 0 — scaffold:** Vite/React/TS strict/Fluent UI v9, ESLint/Prettier, Vitest/RTL/MSW/fast-check/vitest-axe/Playwright, CI, Pages workflow, `docs/`.
+
+**Phase 1 — domain and data:** codec, date and position utilities, tree/selectors, HTTP client with retry/backoff/concurrency, Tasks client, repository, in-memory cache and mutation queue, `AuthController` interface with fake and real (GIS) adapters, fake backend. Complete unit/integration tests.
+
+**Phase 2 — UI:** layout, views, details panel, search/sort, drag + keyboard reorder, i18n (en/he/ru), accessibility, fake-mode demo.
+
+**Phase 3 — import/export:** own-file export/import; Microsoft Graph importer (MSAL adapter behind an interface, Graph client, mappers, wizard, report) tested with fixtures.
+
+**Phase 4 — production safety:** negative-scope tests, CSP, bundle checks, coverage gates, Pages deployment, unsupported-feature disclosure, privacy policy page.
+
+**Phase 5 — OAuth wiring and live verification (with the owner):** create Google Cloud project/consent screen/client ID and Entra app registration, set `VITE_GOOGLE_CLIENT_ID`/`VITE_MS_CLIENT_ID`, run the live checklist and an API-behaviour spike confirming: nesting depth, title trimming, ETag/`If-Match` support, `completed:null`/`due:null` behaviour, move restrictions, and that MSAL leaves no persisted storage.
+
+## 13. Definition of done
+
+V5.1 is complete when all supported features work from a static GitHub Pages client against the Google Tasks API, the only custom durable representation is the literal `⭐ ` title prefix, native ordering is respected, every unsupported metadata-dependent feature is removed or explicitly marked unsupported, the Microsoft import is read-only and leaves nothing persisted, all automated acceptance tests and coverage gates pass, and the Phase 5 live checklist has been executed.
+
+## 14. Official references (checked 18 December 2026)
+
+- [Google Tasks REST API](https://developers.google.com/workspace/tasks/reference/rest)
+- [Task resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks)
+- [Tasklist resource](https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists)
+- [tasks.list](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list)
+- [tasks.insert](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert)
+- [tasks.move](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/move)
+- [Native task ordering](https://developers.google.com/workspace/tasks/order)
+- [Tasks API scopes](https://developers.google.com/workspace/tasks/auth)
+- [Tasks API limits](https://developers.google.com/workspace/tasks/limits)
+- [Google Identity Services token model](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
+- [Microsoft Graph To Do API](https://learn.microsoft.com/graph/api/resources/todo-overview)
+- [MSAL.js for browser SPAs](https://learn.microsoft.com/entra/identity-platform/tutorial-single-page-app-react-prepare-spa)
+
+## Appendix A — Changes from V5
+
+| # | Area | Change |
+|---|---|---|
+| 1 | Dates | Date-only `due` handled with no time-zone conversion; write as UTC midnight; clear with `null` |
+| 2 | Reopen | Reopen sends `completed:null` |
+| 3 | Ordering | `position` compared as string |
+| 4 | Limits | Added notes 8,192, 2,000 subtasks/task, 50,000 queries/day, UTF-16 title count, concurrency cap 4 |
+| 5 | `deadline` | New native field displayed read-only, never modified |
+| 6 | Move rules | Explicit hidden/assigned/repeating/completed-hidden restrictions; UI disables instead of failing |
+| 7 | Auth | No automatic popups; Reconnect banner; replay after 401; full refresh after reconnect; account-switch purge using userinfo `sub` |
+| 8 | Star | Empty-title rule; derive from server response; FE0F not recognised; documented rename ambiguity |
+| 9 | Views | Flat subtask rows with breadcrumb outside List; no cascade completion; `showAssigned=false` disclosed |
+| 10 | Accessibility | Keyboard alternative to drag; `dir="auto"` titles; RTL |
+| 11 | Testing | Added test strategy, fake mode, coverage gates, negative-scope tooling, traceability, tests 29–41 |
+| 12 | Hosting | GitHub Pages: base path, meta CSP, no routing, Actions deploy, correct Google origin |
+| 13 | Consent | Sensitive-scope warning, Testing mode, verification notes |
+| 14 | Microsoft | Added read-only Graph importer (§9.2) with allow-listed exception to the Google-only network rule |
+| 15 | Identity | Added `openid email profile` scopes |
+| 16 | Stack/i18n | Fluent UI v9; English/Hebrew/Russian |
+| 17 | Bulk creation | `tasks.insert` places new tasks first; importers use a `previous` chain |
