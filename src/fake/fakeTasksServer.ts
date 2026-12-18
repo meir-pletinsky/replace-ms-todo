@@ -57,6 +57,8 @@ interface StoredList extends TaskList {
   isDefault?: boolean;
   order: Map<string, string[]>;
   tasks: Map<string, StoredTask>;
+  /** Stable sibling positions: inserting a task never changes the position of its siblings. */
+  positions: Map<string, bigint>;
 }
 
 const STEP = 1_000_000_000_000_000n;
@@ -145,6 +147,7 @@ export class FakeTasksServer {
       kind: 'tasks#taskList',
       order: new Map(),
       tasks: new Map(),
+      positions: new Map(),
       ...(options.isDefault ? { isDefault: true } : {}),
     };
     this.touch(list);
@@ -225,9 +228,7 @@ export class FakeTasksServer {
   }
 
   private positionOf(list: StoredList, task: StoredTask): string {
-    const siblings = list.order.get(task.parent ?? '') ?? [];
-    const index = siblings.indexOf(task.id);
-    return pad(BigInt(Math.max(index, 0) + 1) * STEP);
+    return pad(list.positions.get(task.id) ?? STEP);
   }
 
   private publicTask(list: StoredList, task: StoredTask): Task {
@@ -245,11 +246,28 @@ export class FakeTasksServer {
     const index = previous === undefined ? 0 : siblings.indexOf(previous) + 1;
     siblings.splice(index, 0, taskId);
     list.order.set(key, siblings);
+    this.assignPosition(list, siblings, taskId);
     const task = list.tasks.get(taskId);
     if (task) {
       if (parent === undefined) delete task.parent;
       else task.parent = parent;
     }
+  }
+
+  /** Gives `taskId` a position between its neighbours, renumbering the siblings only if needed. */
+  private assignPosition(list: StoredList, siblings: string[], taskId: string): void {
+    const at = (offset: number): bigint | undefined => {
+      const id = siblings[siblings.indexOf(taskId) + offset];
+      return id === undefined ? undefined : list.positions.get(id);
+    };
+    const low = at(-1) ?? 0n;
+    const high = at(1);
+    const value = high === undefined ? low + STEP : (low + high) / 2n;
+    if (value <= low || (high !== undefined && value >= high)) {
+      siblings.forEach((id, i) => list.positions.set(id, BigInt(i + 1) * STEP));
+      return;
+    }
+    list.positions.set(taskId, value);
   }
 
   private removeTaskAndChildren(list: StoredList, taskId: string): void {
