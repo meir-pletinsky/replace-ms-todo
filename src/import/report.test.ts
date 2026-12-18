@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { csvCell, toCsv } from './csv';
-import { isFailure, reportToCsv, reportToJson, summarizeReport, type ImportReport } from './report';
+import type { ImportPlan } from './plan';
+import {
+  buildImportReport,
+  isFailure,
+  reportToCsv,
+  reportToJson,
+  summarizeReport,
+  type ImportReport,
+} from './report';
 
 describe('csv', () => {
   it('quotes cells with separators, quotes and line breaks', () => {
@@ -60,5 +68,39 @@ describe('report', () => {
     expect(csv.split('\r\n')[0]).toBe('kind,list,task,detail');
     expect(csv).toContain("truncated_title,L,'=evil,");
     expect(csv).toContain('task_failed,L,B,server (500)');
+  });
+
+  it('builds the final report from mapping notes of imported lists plus run entries', () => {
+    const plan: ImportPlan = {
+      source: 'file',
+      lists: [],
+      report: [
+        { kind: 'field_dropped', detail: 'whole import' },
+        { kind: 'truncated_title', listId: 'kept', list: 'Kept', task: 'A' },
+        { kind: 'truncated_title', listId: 'dropped', list: 'Dropped', task: 'B' },
+      ],
+    };
+    const built = buildImportReport(
+      plan,
+      new Set(['kept']),
+      {
+        createdLists: 1,
+        createdTasks: 4,
+        entries: [{ kind: 'task_failed', listId: 'kept', task: 'C' }],
+      },
+      new Date('2026-02-03T04:05:06.000Z'),
+    );
+    expect(built).toMatchObject({
+      format: 'alttodo-import-report',
+      version: 1,
+      source: 'file',
+      generatedAt: '2026-02-03T04:05:06.000Z',
+      created: { lists: 1, tasks: 4 },
+    });
+    expect(built.entries.map((entry) => entry.task ?? entry.detail)).toEqual([
+      'whole import',
+      'A',
+      'C',
+    ]);
   });
 });

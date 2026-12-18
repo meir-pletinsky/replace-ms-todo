@@ -20,6 +20,8 @@ import { DemoBadge } from './controls';
 import { DetailsPanel } from './DetailsPanel';
 import { AboutDialog, ConfirmDialog, TextPromptDialog } from './dialogs';
 import { NARROW_QUERY, useMediaQuery, useRepoSnapshot } from './hooks';
+import { ExportDialog } from './import/ExportDialog';
+import { ImportWizard } from './import/ImportWizard';
 import { Sidebar, type ListDialog } from './Sidebar';
 import { TaskPane, type PaneState, type Selection } from './TaskPane';
 import type { View } from './viewModel';
@@ -299,6 +301,10 @@ export function Shell({ services, authState }: { services: Services; authState: 
         </p>
       </ConfirmDialog>
       <AboutDialog open={dialog?.kind === 'about'} onClose={closeDialog} />
+      <ExportDialog open={dialog?.kind === 'export'} snapshot={snapshot} onClose={closeDialog} />
+      {dialog?.kind === 'import' ? (
+        <ImportWizard services={services} onClose={closeDialog} />
+      ) : null}
     </div>
   );
 }

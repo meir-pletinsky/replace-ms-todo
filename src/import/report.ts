@@ -1,4 +1,5 @@
 import { toCsv } from './csv';
+import type { ImportPlan } from './plan';
 
 /** Everything the importers and the runner want the user to know about (spec §9.2). */
 export type ReportKind =
@@ -63,4 +64,27 @@ export function reportToCsv(report: ImportReport): string {
     ['kind', 'list', 'task', 'detail'],
     report.entries.map((entry) => [entry.kind, entry.list, entry.task, entry.detail]),
   );
+}
+
+/**
+ * The downloadable report: fidelity notes from mapping (only for lists that were actually
+ * imported) followed by what happened while creating them.
+ */
+export function buildImportReport(
+  plan: ImportPlan,
+  importedListIds: ReadonlySet<string>,
+  outcome: { createdLists: number; createdTasks: number; entries: readonly ReportEntry[] },
+  now: Date = new Date(),
+): ImportReport {
+  const notes = plan.report.filter(
+    (entry) => entry.listId === undefined || importedListIds.has(entry.listId),
+  );
+  return {
+    format: 'alttodo-import-report',
+    version: 1,
+    source: plan.source,
+    generatedAt: now.toISOString(),
+    created: { lists: outcome.createdLists, tasks: outcome.createdTasks },
+    entries: [...notes, ...outcome.entries],
+  };
 }

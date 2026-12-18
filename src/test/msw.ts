@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { requestFromUrl, type FakeTasksServer } from '../fake/fakeTasksServer';
+import type { FakeGraphServer } from '../fake/fakeGraph';
 
 /** Shared MSW server. Handlers added with `use()` are reset after every test. */
 export const mswServer = setupServer();
@@ -39,6 +40,19 @@ export function routeToFakeGoogle(fake: FakeTasksServer): void {
   mswServer.use(
     http.all('https://tasks.googleapis.com/tasks/v1/*', handler),
     http.get('https://www.googleapis.com/oauth2/v3/userinfo', handler),
+  );
+}
+
+/** Route Microsoft Graph requests to a `FakeGraphServer` instance. */
+export function routeToFakeGraph(graph: FakeGraphServer): void {
+  mswServer.use(
+    http.get('https://graph.microsoft.com/v1.0/*', ({ request }) => {
+      const outcome = graph.handle(request.url, request.headers.get('Authorization'));
+      return HttpResponse.json(outcome.body as Record<string, unknown>, {
+        status: outcome.status,
+        headers: outcome.headers,
+      });
+    }),
   );
 }
 

@@ -55,6 +55,8 @@ describe('MsalMicrosoftAuth', () => {
     const auth = new MsalMicrosoftAuth('');
     expect(auth.configured).toBe(false);
     expect(() => auth.createSession()).toThrow(MicrosoftAuthError);
+    expect(new MsalMicrosoftAuth(undefined).configured).toBe(false);
+    expect(() => new MsalMicrosoftAuth(undefined).createSession()).toThrow(MicrosoftAuthError);
     expect(new MsalMicrosoftAuth('x').configured).toBe(true);
   });
 

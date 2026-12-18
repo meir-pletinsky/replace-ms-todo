@@ -7,6 +7,7 @@ import { AutoRefresh } from './data/autoRefresh';
 import { MutationQueue } from './data/mutationQueue';
 import { TaskRepository } from './data/repository';
 import { DataSession } from './data/session';
+import { MsalMicrosoftAuth, type MicrosoftAuth } from './import/microsoftAuth';
 
 export interface Services {
   config: AppConfig;
@@ -16,12 +17,18 @@ export interface Services {
   repo: TaskRepository;
   session: DataSession;
   autoRefresh: AutoRefresh;
+  /** One-off Microsoft sign-in used only by the Microsoft To Do import. */
+  microsoft: MicrosoftAuth;
+  /** `fetch` used for Microsoft Graph requests. */
+  graphFetch: typeof fetch;
 }
 
 export interface ServiceOverrides {
   /** Fake mode and tests inject their own auth and fetch; production uses Google and `fetch`. */
   auth?: AuthController;
   fetchImpl?: typeof fetch;
+  microsoft?: MicrosoftAuth;
+  graphFetch?: typeof fetch;
 }
 
 /** Composition root: wires auth, HTTP, repository, session coordinator and auto refresh. */
@@ -44,5 +51,7 @@ export function createServices(config: AppConfig, overrides: ServiceOverrides = 
   const repo = new TaskRepository(new TasksClient(http), queue);
   const session = new DataSession(auth, repo, queue);
   const autoRefresh = new AutoRefresh(auth, repo);
-  return { config, auth, http, queue, repo, session, autoRefresh };
+  const microsoft = overrides.microsoft ?? new MsalMicrosoftAuth(config.microsoftClientId);
+  const graphFetch = overrides.graphFetch ?? ((input, init) => fetch(input, init));
+  return { config, auth, http, queue, repo, session, autoRefresh, microsoft, graphFetch };
 }

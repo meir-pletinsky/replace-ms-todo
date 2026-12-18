@@ -36,6 +36,29 @@ if (typeof window !== 'undefined') {
   if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => undefined;
   }
+  installModalizerShim();
+}
+
+/**
+ * Under jsdom, Fluent's focus manager (tabster) marks the focused modal dialog itself
+ * aria-hidden a few hundred milliseconds after it opens, which hides it from role queries.
+ * Real browsers do not do this (the Playwright smoke test checks that dialogs stay exposed),
+ * so the attribute is stripped from dialog surfaces only.
+ */
+function installModalizerShim(): void {
+  new MutationObserver((records) => {
+    for (const record of records) {
+      const target = record.target as Element;
+      if (
+        (target.getAttribute('role') === 'dialog' ||
+          target.getAttribute('role') === 'alertdialog') &&
+        target.hasAttribute('data-tabster') &&
+        target.getAttribute('aria-hidden') === 'true'
+      ) {
+        target.removeAttribute('aria-hidden');
+      }
+    }
+  }).observe(document, { attributes: true, attributeFilter: ['aria-hidden'], subtree: true });
 }
 
 afterEach(() => {

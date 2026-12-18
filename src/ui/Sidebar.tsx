@@ -25,6 +25,8 @@ export type ListDialog =
   | { kind: 'rename'; list: TaskList }
   | { kind: 'delete'; list: TaskList }
   | { kind: 'clear'; list: TaskList }
+  | { kind: 'import' }
+  | { kind: 'export' }
   | { kind: 'about' };
 
 export interface SidebarProps {
@@ -197,6 +199,20 @@ export function Sidebar({
         onClick={() => onDialog({ kind: 'new' })}
       >
         {t('nav.addList')}
+      </Button>
+      <Button
+        appearance="subtle"
+        icon={<AppIcon name="upload" />}
+        onClick={() => onDialog({ kind: 'import' })}
+      >
+        {t('nav.import')}
+      </Button>
+      <Button
+        appearance="subtle"
+        icon={<AppIcon name="download" />}
+        onClick={() => onDialog({ kind: 'export' })}
+      >
+        {t('nav.export')}
       </Button>
 
       <div className={styles.spacer} />

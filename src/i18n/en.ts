@@ -264,6 +264,128 @@ export const en = {
   'error.createNotApplied': 'The task was not created. Please try again.',
   'error.createUnconfirmed':
     'We could not confirm whether the task was created. Refresh and check before adding it again.',
+
+  'export.title': 'Export your tasks',
+  'export.intro':
+    'Download all your lists and tasks as a file. The file is created in your browser and is not uploaded anywhere.',
+  'export.json': 'Download JSON',
+  'export.json.hint': 'Can be imported back into AltToDo.',
+  'export.csv': 'Download CSV',
+  'export.csv.hint': 'For spreadsheets. It cannot be imported back.',
+  'export.incomplete':
+    'Some lists are still loading or could not be loaded. Export is available once every list has loaded.',
+  'export.started': 'The export file was downloaded.',
+
+  'import.title': 'Import tasks',
+  'import.source.legend': 'Where are the tasks coming from?',
+  'import.source.microsoft': 'Microsoft To Do',
+  'import.source.file': 'An AltToDo export file',
+  'import.ms.intro':
+    'Sign in with a personal Microsoft account to copy your lists and tasks into Google Tasks. AltToDo only reads from Microsoft, never changes anything there, and forgets the sign-in when you close this window.',
+  'import.ms.signIn': 'Sign in with Microsoft',
+  'import.ms.notConfigured':
+    'Microsoft sign-in is not configured for this deployment. The site owner needs to provide a Microsoft client ID.',
+  'import.ms.signingIn': 'Waiting for the Microsoft sign-in window…',
+  'import.ms.reading': 'Reading your Microsoft To Do lists…',
+  'import.ms.readingProgress': 'Reading list {done} of {total}',
+  'import.file.intro':
+    'Choose a JSON file exported from AltToDo. The file is read in your browser and is not uploaded.',
+  'import.file.label': 'Export file',
+  'import.file.reading': 'Reading the file…',
+
+  'import.error.denied':
+    'Access was not granted. Microsoft To Do can only be imported after you allow read-only access.',
+  'import.error.popup_closed': 'The sign-in window was closed before it finished.',
+  'import.error.popup_blocked':
+    'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.',
+  'import.error.timeout': 'Microsoft sign-in took too long. Please try again.',
+  'import.error.load_failed':
+    'Microsoft sign-in could not be loaded. Check your connection and try again.',
+  'import.error.unknown': 'Microsoft sign-in failed. Please try again.',
+  'import.error.graph.auth': 'The Microsoft sign-in expired or was rejected. Sign in again.',
+  'import.error.graph.forbidden':
+    'Microsoft did not allow reading your tasks. Check that read-only access was granted.',
+  'import.error.graph.rate_limited':
+    'Microsoft is limiting requests right now. Wait a moment and try again.',
+  'import.error.graph.server': 'Microsoft To Do is having problems. Please try again shortly.',
+  'import.error.graph.network': 'Network problem. Check your connection and try again.',
+  'import.error.graph.timeout': 'Microsoft took too long to answer. Please try again.',
+  'import.error.graph.generic': 'Your Microsoft To Do data could not be read. Please try again.',
+  'import.error.file.too_large': 'That file is too large to import.',
+  'import.error.file.not_json': 'That file is not valid JSON.',
+  'import.error.file.wrong_format': 'That is not an AltToDo export file.',
+  'import.error.file.unsupported_version':
+    'That export file was made by a newer version of AltToDo and cannot be imported.',
+  'import.error.file.invalid': 'That export file is damaged or incomplete.',
+  'import.error.file.too_many': 'That export file contains too many lists or tasks to import.',
+  'import.error.file.read': 'The file could not be read.',
+
+  'import.preview.title': 'Review before importing',
+  'import.preview.totals': 'Lists: {lists} · Tasks and subtasks: {tasks}',
+  'import.preview.empty': 'There is nothing to import.',
+  'import.preview.lists': 'Lists to import',
+  'import.list.include': 'Import “{name}”',
+  'import.list.counts': 'Tasks: {tasks} · Subtasks: {subtasks}',
+  'import.list.optIn': 'Not selected by default.',
+  'import.list.destination': 'Destination',
+  'import.list.destination.new': 'A new list',
+  'import.list.destination.existing': 'Existing list: {name}',
+  'import.list.newName': 'New list name',
+  'import.preview.incomplete':
+    'Some of your Google lists are still loading, so the duplicate check may be incomplete.',
+  'import.preview.duplicates': {
+    one: '{count} task already exists in its destination list (same title and due date).',
+    other: '{count} tasks already exist in their destination lists (same title and due date).',
+  },
+  'import.preview.skipDuplicates': 'Skip tasks that already exist in the destination list',
+  'import.preview.twice':
+    'AltToDo does not remember earlier imports. Running the same import twice creates duplicate tasks, and nothing is ever deleted automatically.',
+  'import.preview.notes.title': 'What cannot be copied exactly',
+  'import.preview.notes.hint':
+    'The complete list is in the report you can download when the import finishes.',
+  'import.start': 'Start import',
+  'import.back': 'Back',
+  'import.kindLine': '{label}: {count}',
+  'import.kind.truncated_title': 'Titles shortened to fit the limit',
+  'import.kind.truncated_notes': 'Notes shortened to fit the limit',
+  'import.kind.untitled': 'Items without a title',
+  'import.kind.formatting_lost': 'Notes converted from formatted text to plain text',
+  'import.kind.completed_date_dropped': 'Completion dates not kept',
+  'import.kind.status_changed': 'Statuses changed to “not completed”',
+  'import.kind.time_lost': 'Due times of day not kept',
+  'import.kind.invalid_due': 'Invalid due dates ignored',
+  'import.kind.field_dropped':
+    'Details with no Google Tasks equivalent not kept (reminders, repeats, categories, attachments…)',
+  'import.kind.nested_flattened': 'Deeper subtasks moved up one level',
+  'import.kind.missing_parent': 'Subtasks whose parent is missing',
+  'import.kind.list_skipped': 'Lists skipped',
+  'import.kind.task_skipped': 'Tasks skipped',
+  'import.kind.duplicate_skipped': 'Duplicate tasks skipped',
+  'import.kind.list_failed': 'Lists that could not be created',
+  'import.kind.task_failed': 'Tasks that could not be created',
+  'import.kind.task_unconfirmed': 'Tasks whose creation could not be confirmed',
+
+  'import.running.title': 'Importing…',
+  'import.running.progress': 'Imported {done} of {total} tasks',
+  'import.running.list': 'Current list: {name}',
+  'import.running.hint':
+    'Keep this window open. If you stop, everything already created stays in Google Tasks.',
+  'import.running.stop': 'Stop importing',
+
+  'import.done.completed': 'Import finished',
+  'import.done.cancelled': 'Import stopped',
+  'import.done.stopped': 'Import interrupted',
+  'import.done.summary': 'Lists created: {lists} · Tasks created: {tasks}',
+  'import.done.interrupted':
+    'The import was interrupted by repeated errors, or because you need to sign in again. Everything created so far stays in Google Tasks. Check the report before importing again: tasks marked as unconfirmed may already exist.',
+  'import.done.failures': {
+    one: '{count} item could not be created or confirmed. The report has the details.',
+    other: '{count} items could not be created or confirmed. The report has the details.',
+  },
+  'import.done.report': 'Download the report',
+  'import.done.reportJson': 'Report (JSON)',
+  'import.done.reportCsv': 'Report (CSV)',
+  'import.done.announce': 'The import has ended.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

@@ -2,10 +2,13 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, onTestFinished } from 'vitest';
 import { readConfig } from '../config';
-import { createFakeEnvironment, type FakeEnvironment } from '../fake';
+import { createFakeEnvironment, FakeMicrosoftAuth, type FakeEnvironment } from '../fake';
+import type { MicrosoftAuth } from '../import/microsoftAuth';
 import type { LanguageCode } from '../i18n';
 import { createServices, type Services } from '../services';
 import { App } from '../ui/App';
+import { setMicrosoftAllowed } from './guards';
+import { routeToFakeGraph } from './msw';
 
 export interface RecordedRequest {
   method: string;
@@ -28,6 +31,33 @@ export interface RenderAppOptions {
   signedOut?: boolean;
   /** Wait only until every list has settled, even if some failed to load. */
   allowFailedLists?: boolean;
+  /** Simulates a build without a Microsoft client ID. */
+  microsoftConfigured?: boolean;
+}
+
+/**
+ * The fake Microsoft sign-in, except that starting sign-in opens the network guard to Microsoft
+ * hosts (spec §9.2). Graph requests then travel through the real `fetch` and MSW, so the guard
+ * fails any test in which the app contacted Microsoft earlier than that.
+ */
+function microsoftForTests(fake: FakeEnvironment, configured: boolean): MicrosoftAuth {
+  routeToFakeGraph(fake.graph);
+  const base = configured ? fake.microsoft : new FakeMicrosoftAuth(fake.graph, false);
+  return {
+    configured: base.configured,
+    createSession: () => {
+      const session = base.createSession();
+      return {
+        prepare: () => session.prepare(),
+        signIn: () => {
+          setMicrosoftAllowed(true);
+          return session.signIn();
+        },
+        getAccessToken: () => session.getAccessToken(),
+        dispose: () => session.dispose(),
+      };
+    },
+  };
 }
 
 /** Renders the real app against the in-memory fake backend; no OAuth or network is involved. */
@@ -49,6 +79,7 @@ export async function renderApp(options: RenderAppOptions = {}): Promise<AppHarn
   const services = createServices(readConfig({}, true), {
     auth: fake.auth,
     fetchImpl: recordingFetch,
+    microsoft: microsoftForTests(fake, options.microsoftConfigured ?? true),
   });
   const stopSession = services.session.start();
   const stopRefresh = services.autoRefresh.start();

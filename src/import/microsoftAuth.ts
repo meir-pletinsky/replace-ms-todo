@@ -138,14 +138,16 @@ class MsalSession implements MicrosoftAuthSession {
 }
 
 export class MsalMicrosoftAuth implements MicrosoftAuth {
-  constructor(private readonly clientId: string) {}
+  constructor(private readonly clientId: string | undefined) {}
 
   get configured(): boolean {
-    return this.clientId !== '';
+    return this.clientId !== undefined && this.clientId !== '';
   }
 
   createSession(): MicrosoftAuthSession {
-    if (!this.configured) throw new MicrosoftAuthError('not_configured');
+    if (this.clientId === undefined || this.clientId === '') {
+      throw new MicrosoftAuthError('not_configured');
+    }
     return new MsalSession(this.clientId);
   }
 }

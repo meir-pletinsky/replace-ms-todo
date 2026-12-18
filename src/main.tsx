@@ -14,7 +14,12 @@ async function boot(): Promise<void> {
     // Replaced by a literal at build time, so the whole fake backend is dropped from production bundles.
     const { createFakeEnvironment } = await import('./fake/index');
     const fake = createFakeEnvironment();
-    overrides = { auth: fake.auth, fetchImpl: fake.fetch };
+    overrides = {
+      auth: fake.auth,
+      fetchImpl: fake.fetch,
+      microsoft: fake.microsoft,
+      graphFetch: fake.graph.fetch,
+    };
   }
 
   const services = createServices(config, overrides);

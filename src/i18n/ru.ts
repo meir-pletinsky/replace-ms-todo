@@ -276,4 +276,131 @@ export const ru: Record<MessageKey, Message> = {
   'error.createNotApplied': 'Задача не создана. Повторите попытку.',
   'error.createUnconfirmed':
     'Не удалось подтвердить, создана ли задача. Обновите список и проверьте, прежде чем добавлять её снова.',
+
+  'export.title': 'Экспорт задач',
+  'export.intro':
+    'Скачайте все свои списки и задачи в виде файла. Файл создаётся в вашем браузере и никуда не отправляется.',
+  'export.json': 'Скачать JSON',
+  'export.json.hint': 'Его можно импортировать обратно в AltToDo.',
+  'export.csv': 'Скачать CSV',
+  'export.csv.hint': 'Для электронных таблиц. Импортировать обратно его нельзя.',
+  'export.incomplete':
+    'Некоторые списки ещё загружаются или не загрузились. Экспорт доступен, когда загружены все списки.',
+  'export.started': 'Файл экспорта скачан.',
+
+  'import.title': 'Импорт задач',
+  'import.source.legend': 'Откуда взять задачи?',
+  'import.source.microsoft': 'Microsoft To Do',
+  'import.source.file': 'Файл экспорта AltToDo',
+  'import.ms.intro':
+    'Войдите в личную учётную запись Microsoft, чтобы скопировать списки и задачи в Google Tasks. AltToDo только читает данные Microsoft, ничего там не меняет и забывает вход, когда вы закрываете это окно.',
+  'import.ms.signIn': 'Войти через Microsoft',
+  'import.ms.notConfigured':
+    'Вход через Microsoft не настроен для этого сайта. Владельцу сайта нужно указать идентификатор клиента Microsoft.',
+  'import.ms.signingIn': 'Ожидание окна входа Microsoft…',
+  'import.ms.reading': 'Чтение ваших списков Microsoft To Do…',
+  'import.ms.readingProgress': 'Чтение списка {done} из {total}',
+  'import.file.intro':
+    'Выберите JSON-файл, экспортированный из AltToDo. Файл читается в вашем браузере и никуда не отправляется.',
+  'import.file.label': 'Файл экспорта',
+  'import.file.reading': 'Чтение файла…',
+
+  'import.error.denied':
+    'Доступ не предоставлен. Импорт из Microsoft To Do возможен только после того, как вы разрешите доступ только для чтения.',
+  'import.error.popup_closed': 'Окно входа было закрыто до завершения входа.',
+  'import.error.popup_blocked':
+    'Браузер заблокировал окно входа. Разрешите всплывающие окна для этого сайта и повторите попытку.',
+  'import.error.timeout': 'Вход через Microsoft занял слишком много времени. Повторите попытку.',
+  'import.error.load_failed':
+    'Не удалось загрузить вход через Microsoft. Проверьте подключение и повторите попытку.',
+  'import.error.unknown': 'Не удалось войти через Microsoft. Повторите попытку.',
+  'import.error.graph.auth': 'Вход в Microsoft истёк или был отклонён. Войдите снова.',
+  'import.error.graph.forbidden':
+    'Microsoft не разрешила прочитать ваши задачи. Убедитесь, что доступ только для чтения предоставлен.',
+  'import.error.graph.rate_limited':
+    'Microsoft сейчас ограничивает запросы. Подождите немного и повторите попытку.',
+  'import.error.graph.server': 'В Microsoft To Do возникли неполадки. Повторите попытку позже.',
+  'import.error.graph.network': 'Проблема с сетью. Проверьте подключение и повторите попытку.',
+  'import.error.graph.timeout': 'Microsoft слишком долго отвечает. Повторите попытку.',
+  'import.error.graph.generic':
+    'Не удалось прочитать ваши данные из Microsoft To Do. Повторите попытку.',
+  'import.error.file.too_large': 'Этот файл слишком велик для импорта.',
+  'import.error.file.not_json': 'Этот файл не является корректным JSON.',
+  'import.error.file.wrong_format': 'Это не файл экспорта AltToDo.',
+  'import.error.file.unsupported_version':
+    'Этот файл экспорта создан более новой версией AltToDo, и его нельзя импортировать.',
+  'import.error.file.invalid': 'Файл экспорта повреждён или неполон.',
+  'import.error.file.too_many': 'В файле экспорта слишком много списков или задач для импорта.',
+  'import.error.file.read': 'Не удалось прочитать файл.',
+
+  'import.preview.title': 'Проверьте перед импортом',
+  'import.preview.totals': 'Списков: {lists} · Задач и подзадач: {tasks}',
+  'import.preview.empty': 'Импортировать нечего.',
+  'import.preview.lists': 'Списки для импорта',
+  'import.list.include': 'Импортировать «{name}»',
+  'import.list.counts': 'Задач: {tasks} · Подзадач: {subtasks}',
+  'import.list.optIn': 'По умолчанию не выбран.',
+  'import.list.destination': 'Куда импортировать',
+  'import.list.destination.new': 'Новый список',
+  'import.list.destination.existing': 'Существующий список: {name}',
+  'import.list.newName': 'Название нового списка',
+  'import.preview.incomplete':
+    'Некоторые ваши списки Google ещё загружаются, поэтому проверка дубликатов может быть неполной.',
+  'import.preview.duplicates': {
+    one: '{count} задача уже есть в списке назначения (то же название и срок).',
+    few: '{count} задачи уже есть в списках назначения (то же название и срок).',
+    many: '{count} задач уже есть в списках назначения (то же название и срок).',
+    other: '{count} задачи уже есть в списках назначения (то же название и срок).',
+  },
+  'import.preview.skipDuplicates': 'Пропускать задачи, которые уже есть в списке назначения',
+  'import.preview.twice':
+    'AltToDo не помнит прежние импорты. Повторный импорт тех же данных создаст дубликаты, а удалять что-либо автоматически приложение никогда не будет.',
+  'import.preview.notes.title': 'Что нельзя скопировать точно',
+  'import.preview.notes.hint':
+    'Полный список будет в отчёте, который можно скачать после завершения импорта.',
+  'import.start': 'Начать импорт',
+  'import.back': 'Назад',
+  'import.kindLine': '{label}: {count}',
+  'import.kind.truncated_title': 'Названия, сокращённые до допустимой длины',
+  'import.kind.truncated_notes': 'Заметки, сокращённые до допустимой длины',
+  'import.kind.untitled': 'Элементы без названия',
+  'import.kind.formatting_lost': 'Заметки, преобразованные из форматированного текста в обычный',
+  'import.kind.completed_date_dropped': 'Даты выполнения не сохранены',
+  'import.kind.status_changed': 'Статусы изменены на «не выполнено»',
+  'import.kind.time_lost': 'Время срока не сохранено',
+  'import.kind.invalid_due': 'Некорректные сроки проигнорированы',
+  'import.kind.field_dropped':
+    'Данные, которым нет соответствия в Google Tasks, не сохранены (напоминания, повторы, категории, вложения…)',
+  'import.kind.nested_flattened': 'Более глубокие подзадачи подняты на один уровень',
+  'import.kind.missing_parent': 'Подзадачи, у которых нет родительской задачи',
+  'import.kind.list_skipped': 'Пропущенные списки',
+  'import.kind.task_skipped': 'Пропущенные задачи',
+  'import.kind.duplicate_skipped': 'Пропущенные дубликаты',
+  'import.kind.list_failed': 'Списки, которые не удалось создать',
+  'import.kind.task_failed': 'Задачи, которые не удалось создать',
+  'import.kind.task_unconfirmed': 'Задачи, создание которых не удалось подтвердить',
+
+  'import.running.title': 'Импорт…',
+  'import.running.progress': 'Импортировано задач: {done} из {total}',
+  'import.running.list': 'Текущий список: {name}',
+  'import.running.hint':
+    'Не закрывайте это окно. Если вы остановите импорт, всё уже созданное останется в Google Tasks.',
+  'import.running.stop': 'Остановить импорт',
+
+  'import.done.completed': 'Импорт завершён',
+  'import.done.cancelled': 'Импорт остановлен',
+  'import.done.stopped': 'Импорт прерван',
+  'import.done.summary': 'Создано списков: {lists} · Создано задач: {tasks}',
+  'import.done.interrupted':
+    'Импорт прерван из-за повторяющихся ошибок или потому, что нужно войти снова. Всё созданное остаётся в Google Tasks. Прежде чем импортировать снова, проверьте отчёт: задачи с пометкой «не подтверждено» могут уже существовать.',
+  'import.done.failures': {
+    one: '{count} элемент не удалось создать или подтвердить. Подробности — в отчёте.',
+    few: '{count} элемента не удалось создать или подтвердить. Подробности — в отчёте.',
+    many: '{count} элементов не удалось создать или подтвердить. Подробности — в отчёте.',
+    other: '{count} элемента не удалось создать или подтвердить. Подробности — в отчёте.',
+  },
+  'import.done.report': 'Скачать отчёт',
+  'import.done.reportJson': 'Отчёт (JSON)',
+  'import.done.reportCsv': 'Отчёт (CSV)',
+  'import.done.announce': 'Импорт завершён.',
 };

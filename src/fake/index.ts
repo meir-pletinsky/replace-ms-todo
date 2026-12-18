@@ -1,6 +1,8 @@
 import { dueFromYmd, todayYmd } from '../domain/dates';
 import { FakeAuthController } from './fakeAuth';
 import { createFakeFetch } from './fakeFetch';
+import { FakeGraphServer } from './fakeGraph';
+import { FakeMicrosoftAuth } from './fakeMicrosoft';
 import { FakeTasksServer } from './fakeTasksServer';
 
 function addDays(ymd: string, days: number): string {
@@ -82,13 +84,22 @@ export interface FakeEnvironment {
   server: FakeTasksServer;
   auth: FakeAuthController;
   fetch: typeof fetch;
+  graph: FakeGraphServer;
+  microsoft: FakeMicrosoftAuth;
 }
 
 export function createFakeEnvironment(options: { seed?: boolean } = {}): FakeEnvironment {
   const server = new FakeTasksServer();
   if (options.seed ?? true) seedSampleData(server);
-  return { server, auth: new FakeAuthController(server), fetch: createFakeFetch(server) };
+  const graph = new FakeGraphServer();
+  return {
+    server,
+    auth: new FakeAuthController(server),
+    fetch: createFakeFetch(server),
+    graph,
+    microsoft: new FakeMicrosoftAuth(graph),
+  };
 }
 
-export { FakeAuthController, FakeTasksServer, createFakeFetch };
+export { FakeAuthController, FakeGraphServer, FakeMicrosoftAuth, FakeTasksServer, createFakeFetch };
 export { FAKE_BACKEND_SENTINEL } from './fakeTasksServer';
