@@ -497,3 +497,58 @@ V5.1 is complete when all supported features work from a static GitHub Pages cli
 | 15 | Identity | Added `openid email profile` scopes |
 | 16 | Stack/i18n | Fluent UI v9; English/Hebrew/Russian |
 | 17 | Bulk creation | `tasks.insert` places new tasks first; importers use a `previous` chain |
+
+## Implementation notes
+
+Decisions and interpretations recorded while implementing Phases 0–4 (18 December 2026). Items marked **(unverified)** rest on an assumption about the real Google or Microsoft service and are on the Phase 5 spike list in `docs/PHASE5-LIVE-VERIFICATION.md`.
+
+### Titles, stars and writes
+
+- 2026-12-18 — Empty titles are rejected on create and rename; typed titles are trimmed. The star control is disabled when the title text is empty (§3 rule), and the editor never stores a bare `⭐ `.
+- 2026-12-18 — Rename and star both `GET` a fresh title immediately before the `PATCH` (§6 "Updates and conflicts"); the UI re-derives all state from the server response.
+- 2026-12-18 — Reopening always sends `{"status":"needsAction","completed":null}`; clearing a due date sends `{"due":null}`; clearing notes sends `{"notes":null}` **(unverified)**.
+- 2026-12-18 — Reorder is **server-first**, not optimistic: the UI waits for `tasks.move` and then re-reads the sibling order. Cross-list moves refresh both lists. Mutations are serialised per list (stricter than the per-task rule in §6) to keep sibling `previous` chains consistent.
+- 2026-12-18 — A 403 whose reason is `rateLimitExceeded`, `userRateLimitExceeded` or `quotaExceeded` is treated like 429 (backoff and retry); any other 403 is a permission error.
+- 2026-12-18 — If the reconcile fetch after an ambiguous create timeout itself fails, the create surfaces `UnconfirmedCreateError` and is **never** replayed.
+
+### Move, nesting and restricted tasks
+
+- 2026-12-18 — Repeating tasks are detected through an assumed `recurrence` field and assigned tasks through `assignmentInfo` **(unverified; the real field names are a Phase 5 spike item)**.
+- 2026-12-18 — Move rules implemented in `src/domain/moveRules.ts`: hidden and completed-hidden tasks may only move to the first position; assigned and repeating tasks cannot be nested or change list; _Make subtask_ is disabled when the task already has subtasks, when the intended parent is itself a subtask, or when the parent already has 2,000 children.
+- 2026-12-18 — The app creates only one level of nesting and renders deeper data it may read without failing (§3).
+- 2026-12-18 — Completing a parent does not cascade (spec default); whether Google cascades on its side is **unverified**.
+- 2026-12-18 — Assigned tasks are never shown (`showAssigned=false`, disclosed in _About and limitations_).
+
+### Fake backend assumptions (to be checked against the real API)
+
+- 2026-12-18 — The fake Tasks server models one level of nesting, refuses deletion of the default list, places inserted tasks first unless `previous` is given, defaults `maxResults` to 20, treats PATCH `completed:null` / `due:null` as "clear the field", and, on `clear`, marks completed tasks hidden while still returning them when `showHidden=true`. "Clear completed" in the UI keeps them visible in _Completed_ and asks for confirmation.
+
+### Authentication and sessions
+
+- 2026-12-18 — A 401 expires the session only if the rejected token is still the current one; the HTTP client reads the token _after_ waiting on the concurrency semaphore.
+- 2026-12-18 — Automatic refresh (focus, 5-minute interval) is skipped while writes are pending or parked and while the session is not plainly signed-in; it never opens a popup.
+- 2026-12-18 — The account-switch purge (different `sub`) happens synchronously, before any data of the new account is rendered. If a re-sign-in popup is cancelled the GIS adapter reverts to the previous state.
+- 2026-12-18 — MSAL is configured with `cacheLocation: 'memoryStorage'`. §9.2 requires that no persistent browser storage is used and that a minimal PKCE flow replaces MSAL if that cannot be guaranteed; the guarantee is **unverified until the Phase 5 live check**. If the live check finds persisted storage, `src/import/microsoftAuth.ts` must be replaced with a minimal PKCE popup adapter before the import is used.
+- 2026-12-18 — The MSAL module is loaded with a dynamic `import()` when the import wizard opens, so that the sign-in click opens its popup without an `await` delay (popup-blocker risk, to be checked in Safari in Phase 5). The Microsoft session is disposed right after the data is read, before any Google writes.
+
+### UI
+
+- 2026-12-18 — Icons are inline SVG (no icon package). Details open as a drawer on narrow screens. Language, theme and view selection are never persisted; the initial view is _All_ and search is global across lists. In the list view the _Completed_ section starts collapsed.
+
+### Import and export
+
+- 2026-12-18 — Duplicate detection (same title + due date, §9.2) looks at top-level tasks of the target list only.
+- 2026-12-18 — CSV export and the import report CSV neutralise spreadsheet formulas (leading `=`, `+`, `-`, `@`, tab, CR are prefixed with an apostrophe) and are therefore **not** re-importable; only the JSON export is. CSV downloads carry a UTF-8 BOM.
+- 2026-12-18 — A Microsoft title that already starts with `⭐ ` is imported with a single star (no double prefix). An empty title is imported as `(untitled)`.
+- 2026-12-18 — Completed tasks are created first and then completed; for a parent with steps, the parent is completed after its children. Imports into an existing list append after the last open top-level task. `createdDateTime` is reported once per import rather than per task.
+- 2026-12-18 — Export is disabled while the task snapshot is incomplete (a list failed to load). Own-file import limits: 8,000,000 characters, 2,000 lists, 10,000 tasks.
+- 2026-12-18 — The Graph client reads `$expand=checklistItems` and falls back to per-task `/checklistItems` on a 400/501 answer. If Graph answers 200 but silently omits `checklistItems`, steps would be lost **(unverified; Phase 5 spike)**. A Graph `@odata.nextLink` is rejected unless its origin is `https://graph.microsoft.com`.
+- 2026-12-18 — If the Google session expires during an import, the import stops (state `stopped`) and the report marks the task in flight as `task_unconfirmed`. The wizard cannot be closed (Esc or outside click) while an import runs. A new list whose name collides gets the suffix `(imported)`, the default being `My Tasks (imported)`.
+
+### Tooling and delivery
+
+- 2026-12-18 — jsdom tests use a small shim that removes the `aria-hidden` Fluent's tabster puts on open dialogs, because jsdom's accessibility tree differs from a real browser; the Playwright suite asserts the real behaviour in Chromium.
+- 2026-12-18 — The bundle checker only flags a `client_secret` that is assigned a quoted value; MSAL's parameter-name constant `client_secret` is a known false positive of a plain substring check.
+- 2026-12-18 — `vite preview` and `vite build` both use the Pages base `/replace-ms-todo/`; the dev server uses `/`. `style-src` keeps `'unsafe-inline'` (Fluent UI, §2). The CI workflow runs on Node 24; local development also works on Node 26.
+- 2026-12-18 — A manual workflow run on `main` also deploys, so the owner can rebuild with newly set repository variables without a commit.
+- 2026-12-18 — `docs/SPEC.md` and `docs/archive/` are excluded from Prettier so the spec text stays byte-for-byte as agreed.
