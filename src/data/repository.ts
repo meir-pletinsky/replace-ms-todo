@@ -231,10 +231,10 @@ export class TaskRepository {
         const id = outcome.list.id;
         if (journal.get(listKey(id)) === 'del') continue;
         nextLists.push(outcome.list);
-        const existing = this.cache.get(id) ?? new Map<string, TaskRecord>();
+        const existing = this.cachedTasks(id);
         if (this.fetchSeq.get(id) !== seqs.get(id)) {
           nextCache.set(id, existing);
-          nextStatus.set(id, this.statuses.get(id) ?? 'loading');
+          nextStatus.set(id, this.statusOf(id));
         } else if (outcome.tasks) {
           nextCache.set(id, this.mergeFetched(id, outcome.tasks, journal));
           nextStatus.set(id, 'loaded');
@@ -249,7 +249,7 @@ export class TaskRepository {
         const created = journal.get(listKey(list.id)) === 'put';
         if (created && !nextLists.some((other) => other.id === list.id)) {
           nextLists.push(list);
-          nextCache.set(list.id, this.cache.get(list.id) ?? new Map());
+          nextCache.set(list.id, this.cachedTasks(list.id));
           nextStatus.set(list.id, 'loaded');
         }
       }
@@ -503,7 +503,7 @@ export class TaskRepository {
 
   async deleteTask(listId: string, taskId: string): Promise<void> {
     const record = this.requireTask(listId, taskId);
-    const hadChildren = [...(this.cache.get(listId)?.values() ?? [])].some(
+    const hadChildren = [...this.cachedTasks(listId).values()].some(
       (task) => task.parent === record.id,
     );
     await this.run([listId], async (gen) => {
@@ -556,7 +556,7 @@ export class TaskRepository {
     await this.run([listId], async (gen) => {
       await this.api.clearCompleted(listId);
       this.assertGen(gen);
-      for (const task of this.cache.get(listId)?.values() ?? []) {
+      for (const task of this.cachedTasks(listId).values()) {
         if (task.status === 'completed') this.putTask({ ...task, hidden: true });
       }
       await this.reloadAfterWrite(listId, gen);
@@ -564,6 +564,14 @@ export class TaskRepository {
   }
 
   // ---- internals ---------------------------------------------------------------------------
+
+  private cachedTasks(listId: string): Map<string, TaskRecord> {
+    return this.cache.get(listId) ?? new Map();
+  }
+
+  private statusOf(listId: string): ListStatus {
+    return this.statuses.get(listId) ?? 'loading';
+  }
 
   private requireTask(listId: string, taskId: string): TaskRecord {
     const record = this.getTask(listId, taskId);
@@ -684,7 +692,7 @@ export class TaskRepository {
     const tasks: TaskRecord[] = [];
     for (const list of this.cache.values()) tasks.push(...list.values());
     const listStatus: Record<string, ListStatus> = {};
-    for (const list of this.lists) listStatus[list.id] = this.statuses.get(list.id) ?? 'loading';
+    for (const list of this.lists) listStatus[list.id] = this.statusOf(list.id);
     const paused = this.queue.isPaused;
     const busy = this.refreshing.size > 0 || (this.queue.pending > 0 && !paused);
     return {

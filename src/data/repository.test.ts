@@ -3,10 +3,12 @@ import {
   ApiError,
   CreateNotAppliedError,
   DiscardedError,
+  isApiError,
   UnconfirmedCreateError,
 } from '../api/errors';
 import type { TasksApi } from '../api/tasksClient';
 import { compareByPosition } from '../domain/position';
+import type { FakeTasksServer } from '../fake/fakeTasksServer';
 import { createApiHarness, type HarnessOptions } from '../test/harness';
 import { MutationQueue } from './mutationQueue';
 import { TaskRepository } from './repository';
@@ -733,5 +735,228 @@ describe('authentication and account changes (test 32)', () => {
     expect(await outcome).toBeInstanceOf(DiscardedError);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(repo.getSnapshot().tasks).toEqual([]);
+  });
+});
+
+const isListsGet = (r: { method: string; path: string }) =>
+  r.method === 'GET' && r.path.endsWith('/users/@me/lists');
+
+/** Holds the first request matching `match` until `release()` is called. */
+function holdFirst(fake: FakeTasksServer, match: (r: { method: string; path: string }) => boolean) {
+  const gate = deferred();
+  let held = false;
+  fake.beforeHandle = async (r) => {
+    if (held || !match(r)) return;
+    held = true;
+    await gate.promise;
+  };
+  return gate.release;
+}
+
+describe('refresh races and failures', () => {
+  it('discards a single-list reload that finishes, or fails, after purge', async () => {
+    const { repo, fake, list } = setup();
+    await repo.refreshAll();
+    for (const failing of [false, true]) {
+      const before = fake.requests.length;
+      const release = holdFirst(fake, isTasksGet);
+      if (failing) fake.fail({ match: isTasksGet, status: 400 });
+      const reloading = repo.refreshList(list.id);
+      await vi.waitFor(() => expect(fake.requests.length).toBeGreaterThan(before));
+      repo.purge();
+      release();
+      expect(await reloading).toMatchObject({ ok: false, discarded: true });
+      await repo.refreshAll();
+    }
+  });
+
+  it('lets the newest single-list reload win over an older, slower one', async () => {
+    const { fake, api, list, queue } = setup();
+    const task = fake.addTask(list.id, { title: 'one' });
+    const fetched = deferred();
+    const first = deferred();
+    let calls = 0;
+    const slow = Object.assign(Object.create(api) as TasksApi, {
+      listTasks: async (listId: string, signal?: AbortSignal) => {
+        calls += 1;
+        const result = await api.listTasks(listId, signal);
+        if (calls === 1) {
+          fetched.release();
+          await first.promise;
+        }
+        return result;
+      },
+    });
+    const repo = new TaskRepository(slow, queue);
+    const older = repo.refreshList(list.id);
+    await fetched.promise;
+    fake.externalEdit(list.id, task.id, { title: 'two' });
+    await repo.refreshList(list.id);
+    first.release();
+    await older;
+    expect(titles(repo)).toEqual(['two']);
+  });
+
+  it('flags a list as failed when its reload fails and keeps the error while another list is failed', async () => {
+    const { repo, fake, list } = setup();
+    fake.addList('Second', { id: 'L2' });
+    fake.fail({ match: (r) => isTasksGet(r) && r.path.includes('/L2/'), status: 400 });
+    await repo.refreshAll();
+    expect(repo.getSnapshot().listStatus).toEqual({ L1: 'loaded', L2: 'failed' });
+    await repo.refreshList(list.id);
+    expect(repo.getSnapshot()).toMatchObject({ sync: 'error', complete: false });
+    fake.fail({ match: isTasksGet, status: 400 });
+    expect(await repo.refreshList(list.id)).toMatchObject({ ok: false, failedLists: [list.id] });
+    expect(repo.getSnapshot().listStatus[list.id]).toBe('failed');
+  });
+
+  it.each([
+    ['the list of lists fails', true],
+    ['the list of lists arrives', false],
+  ])('discards a full refresh when the account changes while %s', async (_name, failing) => {
+    const { repo, fake } = setup();
+    const release = holdFirst(fake, isListsGet);
+    if (failing) fake.fail({ match: isListsGet, status: 400 });
+    const refreshing = repo.refreshAll();
+    await vi.waitFor(() => expect(fake.requests.length).toBeGreaterThan(0));
+    repo.purge();
+    release();
+    expect(await refreshing).toMatchObject({ ok: false, discarded: true });
+    expect(repo.getSnapshot().loaded).toBe(false);
+  });
+
+  it('keeps a list deleted, and a list created, while a refresh was in flight', async () => {
+    const { repo, fake } = setup();
+    fake.addList('Doomed', { id: 'L2' });
+    await repo.refreshAll();
+    const release = holdFirst(fake, isTasksGet);
+    const refreshing = repo.refreshAll();
+    await vi.waitFor(() => expect(fake.requests.filter(isTasksGet).length).toBeGreaterThan(2));
+    await repo.deleteList('L2');
+    const fresh = await repo.createList('Fresh');
+    release();
+    await refreshing;
+    const ids = repo.getSnapshot().lists.map((l) => l.id);
+    expect(ids).toContain(fresh.id);
+    expect(ids).not.toContain('L2');
+    expect(repo.getSnapshot().listStatus[fresh.id]).toBe('loaded');
+  });
+
+  it('does not let a full refresh overwrite a list that was reloaded meanwhile', async () => {
+    const { repo, fake, list } = setup();
+    fake.addTask(list.id, { title: 'a' });
+    const release = holdFirst(fake, isTasksGet);
+    const refreshing = repo.refreshAll();
+    await vi.waitFor(() => expect(fake.requests.filter(isTasksGet).length).toBe(1));
+    await repo.refreshList(list.id);
+    release();
+    await refreshing;
+    expect(titles(repo)).toEqual(['a']);
+    expect(repo.getSnapshot()).toMatchObject({ complete: true, sync: 'idle' });
+  });
+});
+
+describe('write failures and edge cases', () => {
+  it('rethrows non-ambiguous list and task failures and records them as the sync error', async () => {
+    const { repo, fake, list } = setup();
+    const task = fake.addTask(list.id, { title: 'x' });
+    await repo.refreshAll();
+    fake.fail({ match: (r) => r.method === 'POST', status: 400 });
+    await expect(repo.createList('Nope')).rejects.toBeInstanceOf(ApiError);
+    fake.fail({ match: (r) => r.method === 'DELETE', status: 400 });
+    await expect(repo.deleteList('L1')).rejects.toBeInstanceOf(ApiError);
+    fake.fail({ match: (r) => r.method === 'DELETE', status: 400 });
+    await expect(repo.deleteTask(list.id, task.id)).rejects.toBeInstanceOf(ApiError);
+    expect(repo.getSnapshot().sync).toBe('error');
+    expect(repo.getTask(list.id, task.id)).toBeDefined();
+  });
+
+  it('rejects starring when the server title would become too long', async () => {
+    const { repo, fake, list } = setup();
+    const task = fake.addTask(list.id, { title: 'x' });
+    await repo.refreshAll();
+    fake.externalEdit(list.id, task.id, { title: 'y'.repeat(1024) });
+    await expect(repo.setStar(list.id, task.id, true)).rejects.toMatchObject({
+      reason: 'too_long',
+    });
+  });
+
+  it('works for lists that were never loaded', async () => {
+    const { repo, fake, list } = setup();
+    fake.addTask(list.id, { title: 'done', status: 'completed' });
+    const created = await repo.createTask(list.id, { text: 'first' });
+    expect(repo.getTask(list.id, created.id)).toBeDefined();
+    repo.purge();
+    await repo.clearCompleted(list.id);
+    expect(repo.getSnapshot().tasks.map((t) => t.title)).toEqual(['done', 'first']);
+
+    const other = setup();
+    await other.repo.renameList('L1', 'Renamed');
+    expect(other.repo.getSnapshot()).toMatchObject({
+      listStatus: { L1: 'loading' },
+      complete: false,
+    });
+  });
+
+  it('treats a second delete of the same task as already done', async () => {
+    const { repo, fake, list } = setup();
+    const task = fake.addTask(list.id, { title: 'x' });
+    await repo.refreshAll();
+    await Promise.all([repo.deleteTask(list.id, task.id), repo.deleteTask(list.id, task.id)]);
+    expect(repo.getSnapshot().tasks).toEqual([]);
+  });
+
+  it('reports a discard when the account changes while a structural reload is running', async () => {
+    const { repo, fake, list } = setup();
+    await repo.refreshAll();
+    let held = 0;
+    const gate = deferred();
+    fake.beforeHandle = async (r) => {
+      if (isTasksGet(r)) {
+        held += 1;
+        await gate.promise;
+      }
+    };
+    const clearing = repo.clearCompleted(list.id);
+    const outcome = clearing.catch((error: unknown) => error);
+    await vi.waitFor(() => expect(held).toBe(1));
+    repo.purge();
+    gate.release();
+    expect(await outcome).toBeInstanceOf(DiscardedError);
+  });
+
+  it('tolerates the list vanishing while a field write is in flight', async () => {
+    for (const failing of [false, true]) {
+      const { repo, fake, list } = setup();
+      const task = fake.addTask(list.id, { title: 'x' });
+      await repo.refreshAll();
+      const release = holdFirst(fake, (r) => r.method === 'PATCH');
+      if (failing) fake.fail({ match: (r) => r.method === 'PATCH', status: 400 });
+      const writing = repo.setNotes(list.id, task.id, 'n').catch((error: unknown) => error);
+      await vi.waitFor(() => expect(fake.requests.some((r) => r.method === 'PATCH')).toBe(true));
+      fake.fail({ match: isTasksGet, status: 404 });
+      await repo.refreshList(list.id);
+      expect(repo.getSnapshot().lists).toEqual([]);
+      release();
+      const outcome = await writing;
+      expect(isApiError(outcome)).toBe(failing);
+      expect(repo.getTask(list.id, task.id)).toBeUndefined();
+    }
+  });
+
+  it('does not undo a newer edit when an older write to the same field fails', async () => {
+    const { repo, fake, list } = setup();
+    const task = fake.addTask(list.id, { title: 'x' });
+    await repo.refreshAll();
+    const release = holdFirst(fake, (r) => r.method === 'PATCH');
+    fake.fail({ match: (r) => r.method === 'PATCH', status: 400 });
+    const first = repo.setNotes(list.id, task.id, 'first').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fake.requests.some((r) => r.method === 'PATCH')).toBe(true));
+    const second = repo.setNotes(list.id, task.id, 'second');
+    release();
+    expect(isApiError(await first)).toBe(true);
+    await second;
+    expect(repo.getTask(list.id, task.id)?.notes).toBe('second');
+    expect(fake.getTaskSnapshot(list.id, task.id)?.notes).toBe('second');
   });
 });

@@ -72,6 +72,21 @@ describe('HttpClient error mapping (test 20)', () => {
     expect(fake.requests).toHaveLength(1);
   });
 
+  it('reports which token was rejected so a stale 401 can be ignored', async () => {
+    const { fake, auth } = createApiHarness();
+    const rejected: (string | undefined)[] = [];
+    const client = new HttpClient({
+      getToken: () => auth.token,
+      onUnauthorized: (token) => rejected.push(token),
+    });
+    const sent = auth.token;
+    fake.revokeAllTokens();
+    await catchError(client.request({ method: 'GET', url: LISTS_URL }));
+    auth.token = undefined;
+    await catchError(client.request({ method: 'GET', url: LISTS_URL }));
+    expect(rejected).toEqual([sent, undefined]);
+  });
+
   it('without a token it fails as auth expired and never touches the network', async () => {
     const { http, fake, auth } = createApiHarness();
     auth.token = undefined;

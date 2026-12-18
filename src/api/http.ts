@@ -18,7 +18,8 @@ export interface HttpRequest {
 
 export interface HttpClientOptions {
   getToken: () => string | undefined;
-  onUnauthorized?: () => void;
+  /** Called on 401 with the token that was rejected (undefined when there was none). */
+  onUnauthorized?: (token: string | undefined) => void;
   fetchImpl?: typeof fetch;
   maxConcurrent?: number;
   maxRetries?: number;
@@ -171,12 +172,14 @@ export class HttpClient {
   }
 
   private async attempt<T>(req: HttpRequest, idempotent: boolean): Promise<T> {
+    const release = await this.acquire(req.signal);
+    // Read the token after queueing so a request that waited does not use a stale one.
     const token = this.options.getToken();
     if (!token) {
-      this.options.onUnauthorized?.();
+      release();
+      this.options.onUnauthorized?.(undefined);
       throw new ApiError({ kind: 'auth', message: 'No access token', status: 401 });
     }
-    const release = await this.acquire(req.signal);
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -212,7 +215,7 @@ export class HttpClient {
         });
       }
       if (response.ok) return this.parseSuccess<T>(text, idempotent);
-      throw this.toError(response, text, idempotent);
+      throw this.toError(response, text, idempotent, token);
     } finally {
       clearTimeout(timer);
       req.signal?.removeEventListener('abort', onAbort);
@@ -234,10 +237,10 @@ export class HttpClient {
     }
   }
 
-  private toError(response: Response, text: string, idempotent: boolean): ApiError {
+  private toError(response: Response, text: string, idempotent: boolean, token: string): ApiError {
     const { message, reason } = readErrorDetails(text);
     const kind = kindForStatus(response.status, reason);
-    if (kind === 'auth') this.options.onUnauthorized?.();
+    if (kind === 'auth') this.options.onUnauthorized?.(token);
     const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
     return new ApiError({
       kind,
