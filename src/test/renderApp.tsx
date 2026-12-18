@@ -2,7 +2,12 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, onTestFinished } from 'vitest';
 import { readConfig } from '../config';
-import { createFakeEnvironment, FakeMicrosoftAuth, type FakeEnvironment } from '../fake';
+import {
+  createFakeEnvironment,
+  FakeMicrosoftAuth,
+  type FakeEnvironment,
+  type FakeTasksServer,
+} from '../fake';
 import type { MicrosoftAuth } from '../import/microsoftAuth';
 import type { LanguageCode } from '../i18n';
 import { createServices, type Services } from '../services';
@@ -21,11 +26,15 @@ export interface AppHarness extends FakeEnvironment {
   user: ReturnType<typeof userEvent.setup>;
   requests: RecordedRequest[];
   container: HTMLElement;
+  /** Tears the page down the way closing or reloading the tab does: nothing is kept. */
+  unmount: () => void;
 }
 
 export interface RenderAppOptions {
   /** Called after the sample data is seeded and before the app starts, to add test-specific data. */
   prepare?: (fake: FakeEnvironment) => void;
+  /** Reuses the Google data of an earlier page load, as a reload does; nothing is seeded. */
+  server?: FakeTasksServer;
   language?: LanguageCode;
   /** Stay on the sign-in screen instead of signing in. */
   signedOut?: boolean;
@@ -62,7 +71,7 @@ function microsoftForTests(fake: FakeEnvironment, configured: boolean): Microsof
 
 /** Renders the real app against the in-memory fake backend; no OAuth or network is involved. */
 export async function renderApp(options: RenderAppOptions = {}): Promise<AppHarness> {
-  const fake = createFakeEnvironment();
+  const fake = createFakeEnvironment(options.server ? { server: options.server } : {});
   options.prepare?.(fake);
 
   const requests: RecordedRequest[] = [];
@@ -89,13 +98,18 @@ export async function renderApp(options: RenderAppOptions = {}): Promise<AppHarn
   });
 
   const user = userEvent.setup();
-  const { container } = render(
+  const { container, unmount: unmountTree } = render(
     <App
       services={services}
       {...(options.language ? { initialLanguage: options.language } : {})}
     />,
   );
-  const harness: AppHarness = { ...fake, services, user, requests, container };
+  const unmount = (): void => {
+    stopRefresh();
+    stopSession();
+    unmountTree();
+  };
+  const harness: AppHarness = { ...fake, services, user, requests, container, unmount };
 
   if (!options.signedOut) {
     await act(() => fake.auth.signIn());

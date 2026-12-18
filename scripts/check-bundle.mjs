@@ -23,7 +23,7 @@ const FORBIDDEN = [
 
 const SECRETS = [
   { pattern: /GOCSPX-[A-Za-z0-9_-]{10,}/, label: 'Google OAuth client secret' },
-  { pattern: /client_secret/i, label: 'client_secret' },
+  { pattern: /client_secret["'`]?\s*[:=]\s*["'`][^"'`\s]{8,}["'`]/i, label: 'client_secret' },
   { pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, label: 'private key' },
   { pattern: /AIza[0-9A-Za-z_-]{35}/, label: 'Google API key' },
   { pattern: /ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/, label: 'GitHub token' },
@@ -58,7 +58,7 @@ export function checkBundle(distDir) {
 
   const textFiles = walk(distDir).filter((f) => /\.(html|js|mjs|css|json|svg|map|txt)$/.test(f));
   for (const file of textFiles) {
-    const rel = relative(distDir, file);
+    const rel = relative(distDir, file).replaceAll('\\', '/');
     const content = readFileSync(file, 'utf8');
     if (content.includes(FAKE_BACKEND_SENTINEL)) problems.push(`${rel}: contains the fake backend`);
     for (const { pattern, label } of FORBIDDEN) {

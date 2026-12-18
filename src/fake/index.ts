@@ -88,9 +88,11 @@ export interface FakeEnvironment {
   microsoft: FakeMicrosoftAuth;
 }
 
-export function createFakeEnvironment(options: { seed?: boolean } = {}): FakeEnvironment {
-  const server = new FakeTasksServer();
-  if (options.seed ?? true) seedSampleData(server);
+export function createFakeEnvironment(
+  options: { seed?: boolean; server?: FakeTasksServer } = {},
+): FakeEnvironment {
+  const server = options.server ?? new FakeTasksServer();
+  if (!options.server && (options.seed ?? true)) seedSampleData(server);
   const graph = new FakeGraphServer();
   return {
     server,

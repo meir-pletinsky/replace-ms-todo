@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import {
   APP_CSP_DIRECTIVES,
   REDIRECT_CSP_DIRECTIVES,
@@ -33,7 +33,7 @@ function cspMetaPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const fakeRequested =
     env['VITE_FAKE_BACKEND'] === '1' || process.env['VITE_FAKE_BACKEND'] === '1';
@@ -44,7 +44,7 @@ export default defineConfig(({ command, mode }) => {
   const fakeBackend = !isProductionMode && (mode === 'fake' || fakeRequested);
 
   return {
-    base: command === 'build' ? PAGES_BASE : '/',
+    base: command === 'build' || isPreview ? PAGES_BASE : '/',
     plugins: [react(), cspMetaPlugin()],
     define: {
       __FAKE_BACKEND__: JSON.stringify(fakeBackend),
@@ -53,9 +53,9 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: false,
       rollupOptions: {
         input: {
-          main: fileURLToPath(new URL('./index.html', import.meta.url)),
-          redirect: fileURLToPath(new URL('./redirect.html', import.meta.url)),
-          privacy: fileURLToPath(new URL('./privacy.html', import.meta.url)),
+          main: resolve(process.cwd(), 'index.html'),
+          redirect: resolve(process.cwd(), 'redirect.html'),
+          privacy: resolve(process.cwd(), 'privacy.html'),
         },
       },
     },
