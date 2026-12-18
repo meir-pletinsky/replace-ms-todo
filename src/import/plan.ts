@@ -1,0 +1,113 @@
+import { ymdFromDue } from '../domain/dates';
+import { encodeTitle, truncateAtCodePoint } from '../domain/title';
+import { MAX_TITLE_LENGTH, type TaskList, type TaskRecord } from '../domain/types';
+import type { ReportEntry } from './report';
+
+/** A task ready to be created; `text` never includes the star prefix. */
+export interface PlannedTask {
+  sourceId: string;
+  text: string;
+  important: boolean;
+  notes?: string;
+  /** `YYYY-MM-DD`. */
+  due?: string;
+  completed: boolean;
+  /** One level only: subtasks cannot have subtasks of their own. */
+  children: PlannedTask[];
+}
+
+export interface PlannedList {
+  sourceId: string;
+  name: string;
+  tasks: PlannedTask[];
+  /** Lists such as Microsoft's "Flagged email" are left unticked until the user opts in. */
+  skipByDefault?: boolean;
+}
+
+export interface ImportPlan {
+  source: 'microsoft' | 'file';
+  lists: PlannedList[];
+  /** Fidelity notes produced while mapping (truncation, dropped fields, …). */
+  report: ReportEntry[];
+}
+
+export type ListChoice =
+  { mode: 'new'; name: string } | { mode: 'existing'; listId: string } | { mode: 'skip' };
+
+export const UNTITLED = '(untitled)';
+export const IMPORTED_SUFFIX = ' (imported)';
+
+export function countTasks(list: PlannedList): { tasks: number; subtasks: number } {
+  let subtasks = 0;
+  for (const task of list.tasks) subtasks += task.children.length;
+  return { tasks: list.tasks.length, subtasks };
+}
+
+export function countPlan(plan: ImportPlan): { lists: number; tasks: number } {
+  let tasks = 0;
+  for (const list of plan.lists) {
+    const counts = countTasks(list);
+    tasks += counts.tasks + counts.subtasks;
+  }
+  return { lists: plan.lists.length, tasks };
+}
+
+const norm = (value: string): string => value.trim().toLocaleLowerCase();
+
+/** A name that collides with an existing or already planned list gets the "(imported)" suffix. */
+export function uniqueListName(name: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map(norm));
+  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_TITLE_LENGTH).value;
+  if (!used.has(norm(base))) return base;
+  const room = MAX_TITLE_LENGTH - IMPORTED_SUFFIX.length - 8;
+  const stem = truncateAtCodePoint(base, room).value;
+  let candidate = `${stem}${IMPORTED_SUFFIX}`;
+  for (let n = 2; used.has(norm(candidate)); n += 1) {
+    candidate = `${stem} (imported ${n})`;
+  }
+  return candidate;
+}
+
+/** Default mapping: every list becomes a new list unless it is skipped by default (spec §9.2). */
+export function defaultChoices(
+  plan: ImportPlan,
+  existing: readonly TaskList[],
+): Record<string, ListChoice> {
+  const taken = existing.map((list) => list.title);
+  const choices: Record<string, ListChoice> = {};
+  for (const list of plan.lists) {
+    if (list.skipByDefault) {
+      choices[list.sourceId] = { mode: 'skip' };
+      continue;
+    }
+    const name = uniqueListName(list.name, taken);
+    taken.push(name);
+    choices[list.sourceId] = { mode: 'new', name };
+  }
+  return choices;
+}
+
+const duplicateKey = (title: string, due: string | null): string => `${title}\u0000${due ?? ''}`;
+
+/**
+ * Top-level planned tasks whose raw title and due date match a top-level task already in the
+ * destination list (spec §9.2: duplicate warnings). Nothing is ever deleted automatically.
+ */
+export function findDuplicates(
+  list: PlannedList,
+  existingTasks: readonly TaskRecord[],
+  destinationListId: string,
+): Set<string> {
+  const known = new Set<string>();
+  for (const task of existingTasks) {
+    if (task.listId !== destinationListId || task.parent) continue;
+    known.add(duplicateKey(task.title, ymdFromDue(task.due)));
+  }
+  const found = new Set<string>();
+  for (const task of list.tasks) {
+    if (known.has(duplicateKey(encodeTitle(task.text, task.important), task.due ?? null))) {
+      found.add(task.sourceId);
+    }
+  }
+  return found;
+}
