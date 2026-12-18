@@ -76,6 +76,10 @@ export function collectViolations(): string[] {
 
 let installed = false;
 
+function defineGlobal(name: string, value: unknown): void {
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+}
+
 export function installGuards(): void {
   if (installed) return;
   installed = true;
@@ -100,24 +104,27 @@ export function installGuards(): void {
 
   const OriginalWebSocket = globalThis.WebSocket;
   if (OriginalWebSocket) {
-    globalThis.WebSocket = new Proxy(OriginalWebSocket, {
-      construct(target, args: [string | URL, (string | string[])?]) {
-        record(String(args[0]), 'websocket');
-        return Reflect.construct(target, args) as WebSocket;
-      },
-    });
+    defineGlobal(
+      'WebSocket',
+      new Proxy(OriginalWebSocket, {
+        construct(target, args: [string | URL, (string | string[])?]) {
+          record(String(args[0]), 'websocket');
+          return Reflect.construct(target, args) as WebSocket;
+        },
+      }),
+    );
   }
 
   const OriginalEventSource = (globalThis as { EventSource?: typeof EventSource }).EventSource;
   if (OriginalEventSource) {
-    (globalThis as { EventSource?: typeof EventSource }).EventSource = new Proxy(
-      OriginalEventSource,
-      {
+    defineGlobal(
+      'EventSource',
+      new Proxy(OriginalEventSource, {
         construct(target, args: [string | URL, EventSourceInit?]) {
           record(String(args[0]), 'eventsource');
           return Reflect.construct(target, args) as EventSource;
         },
-      },
+      }),
     );
   }
 
