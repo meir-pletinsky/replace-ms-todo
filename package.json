@@ -28,7 +28,6 @@
   "dependencies": {
     "@azure/msal-browser": "^5.31.1",
     "@fluentui/react-components": "^9.75.3",
-    "@fluentui/react-icons": "^2.0.348",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
