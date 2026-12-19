@@ -1,6 +1,7 @@
 import { HttpClient } from './api/http';
 import { TasksClient } from './api/tasksClient';
 import { GoogleAuthController } from './auth/google';
+import { SessionCache } from './auth/sessionCache';
 import type { AuthController } from './auth/types';
 import type { AppConfig } from './config';
 import { AutoRefresh } from './data/autoRefresh';
@@ -37,6 +38,7 @@ export function createServices(config: AppConfig, overrides: ServiceOverrides = 
     overrides.auth ??
     new GoogleAuthController({
       clientId: config.googleClientId,
+      cache: new SessionCache(),
       ...(overrides.fetchImpl ? { fetchImpl: overrides.fetchImpl } : {}),
     });
   const http = new HttpClient({
@@ -44,6 +46,9 @@ export function createServices(config: AppConfig, overrides: ServiceOverrides = 
     // Ignore a 401 for a token that has already been replaced by a reconnect.
     onUnauthorized: (token) => {
       if (token === undefined || token === auth.getAccessToken()) auth.markExpired();
+    },
+    onAuthorized: (token) => {
+      if (token === auth.getAccessToken()) auth.markVerified();
     },
     ...(overrides.fetchImpl ? { fetchImpl: overrides.fetchImpl } : {}),
   });

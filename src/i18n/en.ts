@@ -19,8 +19,9 @@ export const en = {
 
   'signin.title': 'Sign in to continue',
   'signin.description':
-    'AltToDo works directly on your Google Tasks. Your tasks stay in your Google account; this app stores nothing.',
+    'AltToDo works directly on your Google Tasks. Your tasks stay in your Google account; this app keeps no task data of its own.',
   'signin.button': 'Sign in with Google',
+  'signin.continueAs': 'Continue as {email}',
   'signin.working': 'Signing in…',
   'signin.notConfigured':
     'Sign-in is not configured for this deployment yet. The site owner needs to provide a Google client ID.',
@@ -219,6 +220,8 @@ export const en = {
     'It adds one convention to lists: a leading “🔄 ” (symbol and space) in a list title marks a list imported from Microsoft To Do. This app hides it; Google Tasks shows it as plain text.',
   'about.memory':
     'Language, theme, selected view and search are kept only while this page is open. They reset when you reload.',
+  'about.signinCache':
+    'The one exception is signing in to Google: your Google access token (valid for about an hour) is kept in this tab’s session storage and your email address in local storage, so reloading does not sign you out. Sign out removes both. Tasks and Microsoft sign-in are never stored.',
   'about.unsupported.title': 'Not supported',
   'about.unsupported.myDay': 'My Day and other manual daily planning',
   'about.unsupported.groups': 'List groups, colours, wallpapers and saved themes',

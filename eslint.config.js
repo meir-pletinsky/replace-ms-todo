@@ -38,6 +38,11 @@ export default tseslint.config(
     },
   },
   {
+    // The only documented exception: the Google sign-in cache (spec §1 principle 6).
+    files: ['src/auth/sessionCache.ts'],
+    rules: { 'no-restricted-globals': 'off', 'no-restricted-properties': 'off' },
+  },
+  {
     files: ['**/*.test.{ts,tsx}', 'src/test/**', 'e2e/**', 'src/fake/**'],
     rules: { 'no-restricted-globals': 'off', 'no-restricted-properties': 'off' },
   },

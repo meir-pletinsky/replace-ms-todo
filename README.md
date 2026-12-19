@@ -1,6 +1,6 @@
 # AltToDo
 
-A calm, [Microsoft To Do](https://todo.microsoft.com/)-inspired task manager that works **directly on your Google Tasks**. It is a static single-page app: there is no backend, no database and no app account. Your tasks stay in your Google account and the app stores nothing.
+A calm, [Microsoft To Do](https://todo.microsoft.com/)-inspired task manager that works **directly on your Google Tasks**. It is a static single-page app: there is no backend, no database and no app account. Your tasks stay in your Google account; the only things the app keeps in your browser are two small sign-in items (see below).
 
 - Live site: <https://alttodo.app/> (the old `https://meir-pletinsky.github.io/replace-ms-todo/` address now redirects there)
 - Specification (single source of truth): [`docs/SPEC.md`](docs/SPEC.md)
@@ -15,13 +15,20 @@ Google Tasks is the **only** persistent data service. The app defines exactly **
 - the literal `⭐ ` (star, then a space) at the start of a **task** title, meaning _Important_;
 - the literal `🔄 ` (U+1F504, then a space) at the start of a **list** title, meaning _imported from Microsoft To Do_. The app hides it and shows such lists with a blue icon, but the Google Tasks UI shows it as ordinary text.
 
-Nothing else is persisted anywhere:
+Nothing else is persisted anywhere. The one deliberate exception is **staying signed in to Google** (owner decision, spec §1 principle 6): after a successful Google sign-in the app keeps exactly two items in your browser, both written by `src/auth/sessionCache.ts` and removed when you sign out:
 
-- no `localStorage`, `sessionStorage`, `IndexedDB`, cookies or Cache API (language, theme and "was signed in" are not remembered either);
+- `sessionStorage['alttodo.google.token']`: your Google access token, its expiry, scope and email (valid for about an hour and gone when the tab closes). A reload within that time keeps you signed in; an expired or invalid token is discarded.
+- `localStorage['alttodo.google.hint']`: only your email address (not a secret), so a new tab or a later visit can offer **Continue as <email>** and sign in with one click and no account chooser.
+
+The trade-off: while the token is stored, scripts running in the page could read it. The strict CSP, the Tasks-only scope, the tab-scoped `sessionStorage` and the absence of third-party scripts (other than Google Identity Services) are the mitigations. If the browser blocks storage, the app silently keeps everything in memory instead.
+
+Everything else is never persisted:
+
+- no `IndexedDB`, app-set cookies or Cache API, and nothing in `localStorage`/`sessionStorage` besides the two items above: no task data, no Microsoft tokens, no refresh tokens, and no language, theme, view or search state;
 - no Google Drive, Sheets, Calendar or Gmail access, no hidden "configuration" task or list, no metadata in notes or titles;
 - no custom server, analytics or telemetry.
 
-Reloading the page forgets all UI state and leaves your Google Tasks data untouched. Access tokens live in memory only.
+Reloading the page forgets all UI state and leaves your Google Tasks data untouched. Microsoft tokens live in memory only.
 
 ## Features
 
@@ -41,7 +48,7 @@ Explicitly **not** supported (they would need storage the app is not allowed to 
 ## Constraints worth knowing
 
 - Google's `https://www.googleapis.com/auth/tasks` scope is **sensitive**. Until the app is verified by Google it runs in _Testing_ mode: an "unverified app" warning is shown and only listed test users (max 100) can sign in.
-- Google Identity Services tokens last about an hour and cannot be refreshed silently. When a session expires the app shows a **Reconnect** banner; it never opens a sign-in popup on its own. Pending changes are kept in memory and replayed after you reconnect.
+- Google Identity Services tokens last about an hour and have no refresh token. Within that hour a reload keeps you signed in. After it, the app first tries a silent renewal for the remembered account (`login_hint`, no chooser when consent already exists) and, if the browser blocks that or Google needs interaction, falls back quietly to a **Continue as <email>** button or, mid-session, the **Reconnect** banner. A background refresh never opens a sign-in popup on its own. Pending changes are kept in memory and replayed after you reconnect. While the app is in Testing mode, Google may ask you to consent again after about 7 days.
 - Only the exact sequence `⭐ ` (U+2B50 + space) at the start of a task title is Important, and only the exact sequence `🔄 ` (U+1F504 + space) at the start of a list title is the imported mark. Native Google Tasks shows both as literal text. Google documents a 1,024-character list-title limit; the app counts the marker against it (so names are limited to 1,021 characters) and treats the real limit as unverified until Phase 5.
 - The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings. Lists the import creates carry the `🔄 ` mark, so on a re-import a marked list with the same name is **pre-selected as the destination** instead of "A new list" (you can still change it; unmarked same-name lists are only warned about). To skip lists you already imported, use **Untick lists already in Google Tasks** in the preview (it matches lists by name). Lists imported before the mark existed can be tagged from the list's ⋯ menu.
 
@@ -92,8 +99,8 @@ Everything runs without any OAuth configuration:
 - **Unit** (Vitest + fast-check): the title codec, date and position utilities (including runs under several time zones), tree building, selectors, Graph mappers.
 - **Integration** (Vitest + MSW fake Tasks and Graph APIs): pagination, partial failure, PATCH bodies, `previous`/`parent` chains, 401/403/404/429/5xx handling, ambiguous-create reconciliation, serialised mutations, replay after reconnect, account-switch purge.
 - **Component** (React Testing Library + vitest-axe): views, rows, details, star behaviour, keyboard reorder, banners, import/export wizards, i18n catalogue completeness, RTL and Russian plurals.
-- **Negative scope**: spies assert zero writes to any browser storage; a network guard allows only the expected hosts; source and bundle scans reject Drive/Sheets/Calendar/Gmail scopes, `appDataFolder`, secrets and the fake backend.
-- **Playwright smoke** (fake mode): sign in, create, star, reorder, complete, import preview, downloads under the CSP, and "reload forgets everything".
+- **Negative scope**: spies assert zero writes to IndexedDB, cookies and the Cache API and that Web Storage only ever receives the two whitelisted Google sign-in items (validated shapes, removed on sign-out); a network guard allows only the expected hosts; source and bundle scans reject Drive/Sheets/Calendar/Gmail scopes, `appDataFolder`, secrets and the fake backend, and allow Web Storage only in `src/auth/sessionCache.ts`.
+- **Playwright smoke** (fake mode): sign in, create, star, reorder, complete, import preview, downloads under the CSP, "reload keeps the session but forgets all UI state", "a new tab offers Continue as", and "sign out clears both items".
 
 The acceptance test numbers from spec §11 map to these suites; live checks that need real Google data are listed in the Phase 5 document.
 

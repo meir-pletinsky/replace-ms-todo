@@ -317,7 +317,11 @@ export function Sidebar({
           <div className={styles.account}>{t('account.signedInAs', { name: accountName })}</div>
         ) : null}
         {expired ? (
-          <Button appearance="primary" onClick={() => void auth.signIn()}>
+          <Button
+            appearance="primary"
+            disabled={authState.status === 'expired' && authState.reconnecting === true}
+            onClick={() => void auth.signIn()}
+          >
             {t('account.reconnect')}
           </Button>
         ) : null}

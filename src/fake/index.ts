@@ -1,3 +1,4 @@
+import type { SessionCache } from '../auth/sessionCache';
 import { dueFromYmd, todayYmd } from '../domain/dates';
 import { FakeAuthController } from './fakeAuth';
 import { createFakeFetch } from './fakeFetch';
@@ -89,14 +90,14 @@ export interface FakeEnvironment {
 }
 
 export function createFakeEnvironment(
-  options: { seed?: boolean; server?: FakeTasksServer } = {},
+  options: { seed?: boolean; server?: FakeTasksServer; cache?: SessionCache } = {},
 ): FakeEnvironment {
   const server = options.server ?? new FakeTasksServer();
   if (!options.server && (options.seed ?? true)) seedSampleData(server);
   const graph = new FakeGraphServer();
   return {
     server,
-    auth: new FakeAuthController(server),
+    auth: new FakeAuthController(server, options.cache),
     fetch: createFakeFetch(server),
     graph,
     microsoft: new FakeMicrosoftAuth(graph),

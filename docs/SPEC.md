@@ -2,7 +2,7 @@
 
 **Version 5.1 | 18 December 2026 | Implementation specification (corrected V5)**
 
-> **Decisive constraint (unchanged from V5, amended 19 December 2026):** Google Tasks API is the **only persistent data service**. The **only application-defined persistent markers** are two literal title prefixes: `⭐ ` at the beginning of a **task** title, denoting Important, and `🔄 ` at the beginning of a **task-list** title, denoting "imported from Microsoft To Do" (§3; added 19 December 2026, nothing else is allowed to join them). Do **not** store application metadata in Google Drive (`appDataFolder` or otherwise), Sheets, Calendar, a configuration task/list, notes, descriptions, any other prefixes, IDs encoded in titles, localStorage/IndexedDB/cookies/Cache API, or a custom backend. The ordinary Google Tasks `notes` field remains available **solely for user-authored notes**. Native list and task fields are not application metadata.
+> **Decisive constraint (unchanged from V5, amended 19 and 20 December 2026):** Google Tasks API is the **only persistent data service**. The **only application-defined persistent markers** are two literal title prefixes: `⭐ ` at the beginning of a **task** title, denoting Important, and `🔄 ` at the beginning of a **task-list** title, denoting "imported from Microsoft To Do" (§3; added 19 December 2026, nothing else is allowed to join them). Do **not** store application metadata in Google Drive (`appDataFolder` or otherwise), Sheets, Calendar, a configuration task/list, notes, descriptions, any other prefixes, IDs encoded in titles, IndexedDB/cookies/Cache API, or a custom backend. Browser Web Storage is limited to the **two Google sign-in items** of principle 6 (§1; added 20 December 2026) and nothing else. The ordinary Google Tasks `notes` field remains available **solely for user-authored notes**. Native list and task fields are not application metadata.
 
 This version corrects V5 against the official Tasks API reference, records the product decisions taken on 18 December 2026, adds the Microsoft To Do import, internationalisation, GitHub Pages hosting and a test strategy. Appendix A lists every change from V5.
 
@@ -33,7 +33,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 3. `⭐ ` (task title) and `🔄 ` (list title, 19 December 2026) are the **only** application-specific persistent conventions.
 4. All other supported behaviour is either native Google Tasks functionality or a stateless derived view.
 5. Do not silently substitute a different feature for a missing Microsoft To Do feature.
-6. Browser memory may hold current UI state and an in-memory cache, but **no persistence** of app-specific preferences or state (including language, theme and "was signed in").
+6. Browser memory may hold current UI state and an in-memory cache, but **no persistence** of app-specific preferences or state (including language, theme, view and task data). **One documented exception (20 December 2026, owner decision), for Google sign-in only:** after a successful Google sign-in the app keeps exactly two items and nothing else: (a) `sessionStorage` key `alttodo.google.token`, a single JSON record `{accessToken, expiresAt, scope, email}` (the Google access token, valid for about an hour, scoped to the tab); and (b) `localStorage` key `alttodo.google.hint`, holding only the signed-in email address (a non-secret `login_hint`). Both are removed on sign-out; the token is also removed when it expires, fails validation or is rejected with 401. Microsoft tokens, refresh tokens, task data and every other piece of state are never persisted, and all Web Storage access lives in one module (`src/auth/sessionCache.ts`).
 7. No application database, server API, Drive scopes, or background automation.
 
 ## 2. Architecture and stack
@@ -55,14 +55,17 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 4. Load GIS (`https://accounts.google.com/gsi/client`); initialise the token client with scopes `https://www.googleapis.com/auth/tasks openid email profile`.
 5. Obtain the access token after a user gesture; call the Tasks API with `Authorization: Bearer <token>`; read identity from `https://www.googleapis.com/oauth2/v3/userinfo`.
 6. Handle consent denial, popup blocked/closed (`error_callback`), expiry, account switching and revocation (`google.accounts.oauth2.revoke` on sign-out).
-7. Keep access tokens **in memory only**.
+7. Keep access tokens **in memory**, with the single exception of the Google token record in `sessionStorage` described in §1 principle 6. Microsoft tokens are in memory only (§9.2).
 
 ### Session and account handling
 
-- Tokens last about one hour and the GIS token model has no refresh token; renewing requires a popup that browsers allow only inside a user gesture.
-- The app must **never** open the popup automatically (for example from a background refresh). On 401 it shows a **"Session expired — Reconnect"** banner, keeps pending mutations in memory and, after the user reconnects, replays them (a 401 means the request was not processed, so replay is safe), then performs a full refresh.
-- After every (re)connect compare the userinfo `sub` with the previous one. If it differs, discard all in-memory data and any queued mutations before rendering the new account.
-- Sign-out revokes the token, clears all in-memory data and returns to the sign-in screen.
+- Tokens last about one hour and the GIS token model has no refresh token; renewing needs a GIS token request, which browsers may block as a popup unless it follows a user gesture.
+- **Restore on load (20 December 2026).** If the stored token record is well-formed (strict shape, types and size), carries the Tasks scope, and stays valid for at least 5 more minutes, the session is restored silently without a prompt; identity is confirmed with the userinfo call. A 401 on the first Tasks call discards the token and falls through to the hint flow below.
+- **Hint flow.** Otherwise, if an email hint exists, the sign-in card shows a primary **"Continue as <email>"** and a secondary **"Use a different account"**. Continue requests a token with `login_hint`: first `prompt: 'none'`, then `prompt: ''` when that fails with an interaction/consent-type error. The same silent attempt is made once on page load without a gesture; if it is blocked or fails for any reason the app falls back quietly to the Continue button with no error banner. "Use a different account" clears the hint and forces the chooser (`prompt: 'select_account'`). A first-ever sign-in sends no hint.
+- **Mid-session expiry.** On 401 the app first tries the hinted silent re-auth; only if that fails does it show the **"Session expired — Reconnect"** banner, keeping pending mutations in memory and, after the user reconnects, replaying them (a 401 means the request was not processed, so replay is safe), then performing a full refresh. Outside these cases the app never opens a popup without a user gesture (for example from a background refresh).
+- After every (re)connect compare the userinfo `sub` with the previous one. If it differs, discard all in-memory data and any queued mutations before rendering the new account, and replace the hint with the new email.
+- Sign-out revokes the token, removes **both** stored items, clears all in-memory data and returns to the plain sign-in screen.
+- Storage that is blocked, full or missing degrades silently to in-memory only (no crash, no banner).
 
 ### Hosting on GitHub Pages
 
@@ -358,7 +361,7 @@ Content-Type: application/json
 
 **Authentication**
 - `@azure/msal-browser` auth-code + PKCE in a **popup**, authority `https://login.microsoftonline.com/consumers` (personal accounts), delegated scope **`Tasks.Read` only**. Entra app registration: platform *Single-page application*, redirect URIs `https://alttodo.app/redirect.html` and `http://localhost:5173/redirect.html`, supported account type *Personal Microsoft accounts only*.
-- MSAL cache must be **in-memory only** (no `localStorage`/`sessionStorage`); if the chosen MSAL version cannot guarantee that, implement a minimal PKCE flow instead. Tokens are discarded when the wizard finishes, is cancelled, or the page unloads.
+- MSAL cache must be **in-memory only** (no `localStorage`/`sessionStorage`; the Google sign-in items of §1 principle 6 are the only Web Storage use in the app and never hold Microsoft data); if the chosen MSAL version cannot guarantee that, implement a minimal PKCE flow instead. Tokens are discarded when the wizard finishes, is cancelled, or the page unloads.
 - Microsoft hosts (`login.microsoftonline.com`, `login.live.com` in the popup, `graph.microsoft.com`) may be contacted **only while the Import wizard is open and after the user starts Microsoft sign-in**. Nothing is ever written to Microsoft.
 
 **Read**
@@ -391,12 +394,12 @@ Content-Type: application/json
 
 - HTTPS only (Pages), CSP via meta tag (§2), safe text rendering (never `innerHTML` with task text; notes may be linkified with `rel="noopener noreferrer"`).
 - Google consent: Tasks plus `openid email profile`. **No** Drive, Sheets, Calendar or Gmail scopes.
-- Never write OAuth credentials/tokens to files, telemetry, URLs, `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API or persistent logs.
+- Never write OAuth credentials/tokens to files, telemetry, URLs, DOM, console output, error reports, IndexedDB, cookies, Cache API or persistent logs. The **only** persisted credential is the Google access-token record in `sessionStorage` (§1 principle 6), validated strictly on read, never logged, removed on sign-out/expiry/401. Microsoft tokens and refresh tokens are never persisted.
 - No analytics or third-party transmission of task data.
 - Confirm list deletion and clear-completed.
 - Observe quotas and pagination (§6 refresh rules).
 - If a service worker exists it must not cache authenticated responses or task data.
-- Clear in-memory user data immediately on sign-out or account switch.
+- Clear in-memory user data immediately on sign-out or account switch; sign-out also removes both stored sign-in items.
 - Production bundle must contain no secrets and no fake backend.
 
 ## 11. Test strategy and acceptance tests
@@ -406,8 +409,9 @@ Content-Type: application/json
 - **Unit (Vitest + fast-check):** title codec (property tests: round-trip, single-prefix removal, two-prefix case, emoji/FE0F negative, 1,024 boundary with prefix, empty-title rule), list-title marker codec (same properties for `🔄 `, plus name sanitising and the 1,024 limit counting the marker), date utilities incl. runs under `TZ=America/Los_Angeles`, `Asia/Jerusalem` and `Pacific/Kiritimati`, string-position comparison with 20-digit values, tree building/flattening, selectors, Graph mappers.
 - **API client/repository integration (Vitest + MSW fake Tasks API):** pagination, partial failure, PATCH bodies (`completed:null`, `due:null`), `previous`/`parent` chains, move restrictions, 401/403/404/429/5xx behaviour, ambiguous-create reconciliation, serialised per-task mutations, replay after reconnect, account-switch purge.
 - **Component tests (RTL + vitest-axe):** views, task row, details panel, star behaviour, keyboard reorder alternative, sign-in/expired banner, import wizard, i18n (`en`/`he`/`ru` catalogue completeness, `dir`, Russian plurals).
-- **Negative-scope tests (automated):** a fetch/XHR/WebSocket interceptor asserts only allow-listed hosts are contacted (Google hosts always; Microsoft hosts only inside the import wizard after sign-in starts); spies on `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches` assert **zero writes** for the full test suite; a source/bundle scan asserts no Drive/Sheets/Calendar/Gmail scope strings and no `appDataFolder`, and that exactly two title markers exist (`⭐ ` for tasks, `🔄 ` for lists), each defined only in its own domain module.
-- **Playwright smoke (fake mode):** sign in (fake), create/star/complete/reorder/import preview, reload loses UI state.
+- **Negative-scope tests (automated):** a fetch/XHR/WebSocket interceptor asserts only allow-listed hosts are contacted (Google hosts always; Microsoft hosts only inside the import wizard after sign-in starts); spies on `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches` assert **zero writes** to `indexedDB`, `document.cookie` and `caches`, and that Web Storage receives **only** the two whitelisted Google sign-in items (`sessionStorage['alttodo.google.token']`, `localStorage['alttodo.google.hint']`) with validated shapes, written only after a successful Google sign-in, never containing task data, Microsoft tokens or refresh tokens, and both removed on sign-out, for the full test suite; a source scan asserts that only `src/auth/sessionCache.ts` touches Web Storage and names exactly those two keys; a source/bundle scan asserts no Drive/Sheets/Calendar/Gmail scope strings and no `appDataFolder`, and that exactly two title markers exist (`⭐ ` for tasks, `🔄 ` for lists), each defined only in its own domain module.
+- **Sign-in cache tests (automated, 20 December 2026):** valid, expired, near-expiry (< 5 min), malformed, extra-field and wrong-scope stored tokens; storage that throws (blocked/quota) degrades to memory only; hint-only flow including the `none` → default prompt sequence and a silent failure (popup blocked, consent required) falling back quietly to the Continue button; "Use a different account" forces the chooser and clears the hint; account switch with a mismatched hint purges old data and replaces the hint; 401-on-restore falls back to the hint flow; mid-session expiry tries the silent re-auth before the Reconnect banner; sign-out clears both items.
+- **Playwright smoke (fake mode):** sign in (fake), create/star/complete/reorder/import preview; reload keeps the session within its validity but loses all UI state; a new tab with only the hint shows "Continue as <email>" and signs in with one click; sign-out then reload shows the plain sign-in with both items gone.
 - **Coverage gates:** ≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall.
 - **CI:** type-check, lint, unit/integration, build, bundle checks, then Pages deploy on `main`.
 
@@ -442,7 +446,7 @@ Content-Type: application/json
 29. A `due` of `2026-12-18T00:00:00.000Z` displays as 18 December in every time zone, and "Planned" grouping uses the local calendar date.
 30. Reopening sends `completed:null`; clearing a due date sends `due:null`.
 31. Sibling order uses string comparison of `position` (including 20-digit values).
-32. A 401 shows the Reconnect banner, opens no popup without a user gesture, replays pending mutations exactly once after reconnect, and an account change (different `sub`) purges all in-memory data.
+32. A 401 first tries the hinted silent re-auth and, only if that fails, shows the Reconnect banner; no popup is opened by a background refresh; pending mutations are replayed exactly once after reconnect, and an account change (different `sub`) purges all in-memory data and replaces the hint.
 34. Move actions are disabled for hidden, assigned, repeating and completed-hidden tasks as per §6.
 35. Read-only `deadline` is displayed and never modified by any write.
 
@@ -450,7 +454,7 @@ Content-Type: application/json
 
 36. Graph fixtures map as specified in §9.2: importance→⭐, Steps→subtasks, html→plain text, due date without zone shift, completion, truncation, dropped-field report.
 37. Import creation uses a `previous` chain so order is preserved; an ambiguous timeout does not duplicate.
-38. Microsoft tokens are never persisted and Microsoft hosts are contacted only inside the import wizard.
+38. Microsoft tokens are never persisted (in any storage) and Microsoft hosts are contacted only inside the import wizard.
 
 ### Imported-list marker (required, added 19 December 2026)
 
@@ -460,6 +464,14 @@ Content-Type: application/json
 45. Lists created by the Microsoft import carry the marker (existing lists are never marked by an import); the own-file export and re-import round-trip it.
 46. The import preview pre-selects a marked same-name list as the destination (trim, Unicode and case-insensitive; first of several), does not pre-select an unmarked same-name list, keeps the existing warning, the untick button and the new-list name-collision rule, and labels imported lists in the destination dropdown.
 47. Live (Phase 5): the `🔄 ` prefix round-trips through the real Tasks API and the Google Tasks UI shows it as plain text.
+
+### Google sign-in cache (required, added 20 December 2026)
+
+48. After a successful Google sign-in exactly two items exist: `sessionStorage['alttodo.google.token']` (JSON `{accessToken, expiresAt, scope, email}`) and `localStorage['alttodo.google.hint']` (the bare email). Nothing is written before a successful sign-in, on a denied or cancelled sign-in, or without a Tasks-scoped token; nothing else (task data, language, theme, view, Microsoft tokens, refresh tokens) is ever written.
+49. On load a well-formed, Tasks-scoped token with at least 5 minutes left restores the session without a prompt; an expired, near-expiry, malformed, oversized, extra-field or wrong-scope record is discarded; a 401 on the first Tasks call discards the token and falls back to the hint flow.
+50. With only a hint the sign-in card shows "Continue as <email>" and "Use a different account"; Continue tries `prompt: 'none'` then the default prompt; a silent attempt that fails or is blocked leaves the Continue button with no error banner; "Use a different account" clears the hint and forces the account chooser.
+51. Sign-out removes both items; an account switch with a mismatched hint purges old in-memory data and replaces the hint; blocked or throwing storage degrades to in-memory behaviour without a crash or banner; the token never appears in the DOM, a URL, the console or an error report.
+52. Live (Phase 5): reload within the hour stays signed in; a new tab shows "Continue as <email>" and signs in with one click and no chooser; the no-gesture silent attempt's behaviour per browser is recorded; sign-out clears both keys in DevTools; GIS `prompt: 'none'` + hint behaviour confirmed (G-spike).
 
 ### UX quality (required)
 
@@ -471,9 +483,9 @@ Content-Type: application/json
 
 23. Network allow-list: only Google Tasks/GIS/userinfo hosts, plus Microsoft hosts inside the import wizard; never Drive, Sheets, Calendar, Gmail or a custom server.
 24. No `appDataFolder`, config list/task, JSON/base64 title prefix or notes metadata; exactly two title markers exist (`⭐ ` on tasks, `🔄 ` on lists) and nothing else is encoded in a title.
-25. No task/app metadata or tokens in browser persistent storage; no persistent offline queue.
+25. No task/app metadata, Microsoft tokens or refresh tokens in browser persistent storage; the only persisted items are the two Google sign-in items of §1 principle 6 (acceptance 48); no persistent offline queue.
 26. No feature labelled My Day, groups, reminder time, recurrence editor or tags in functional UI.
-27. Reloading forgets ephemeral UI state but does not alter Google Tasks data.
+27. Reloading forgets ephemeral UI state (language, theme, view, search) but does not alter Google Tasks data; the Google session itself survives a reload while the token is valid (acceptance 49).
 28. Native Google Tasks shows every saved task title as legible text.
 
 ### Traceability
@@ -484,6 +496,7 @@ Content-Type: application/json
 | Native 11, 16–18, 20, 22, 29–32, 34–35 | all (MSW fake) | 12–15, 19, 21 require real Google data |
 | Microsoft 36–38 | all (fixtures) | one real personal-account import dry run |
 | List marker 42–46 | all (fake Tasks/Graph) | 47: real Tasks API round trip and Google Tasks UI display; list-title limit spike |
+| Sign-in cache 48–51 | all (fake auth, GIS stub, in-memory Storage) | 52: reload, Continue as, silent-attempt per browser, sign-out keys, `prompt:'none'` spike |
 | UX 39–41 | all | visual review on desktop and mobile |
 | Negative 23–27 | all | 28 manual in native Google Tasks |
 
@@ -499,11 +512,11 @@ Content-Type: application/json
 
 **Phase 4 — production safety:** negative-scope tests, CSP, bundle checks, coverage gates, Pages deployment, unsupported-feature disclosure, privacy policy page.
 
-**Phase 5 — OAuth wiring and live verification (with the owner):** create Google Cloud project/consent screen/client ID and Entra app registration, set `VITE_GOOGLE_CLIENT_ID`/`VITE_MS_CLIENT_ID`, run the live checklist and an API-behaviour spike confirming: nesting depth, title trimming, list-title length limit and the `🔄 ` list marker round trip, ETag/`If-Match` support, `completed:null`/`due:null` behaviour, move restrictions, and that MSAL leaves no persisted storage.
+**Phase 5 — OAuth wiring and live verification (with the owner):** create Google Cloud project/consent screen/client ID and Entra app registration, set `VITE_GOOGLE_CLIENT_ID`/`VITE_MS_CLIENT_ID`, run the live checklist and an API-behaviour spike confirming: nesting depth, title trimming, list-title length limit and the `🔄 ` list marker round trip, ETag/`If-Match` support, `completed:null`/`due:null` behaviour, move restrictions, that MSAL leaves no persisted storage, and (20 December 2026) the GIS sign-in-cache behaviour: whether `requestAccessToken({prompt: 'none', login_hint})` returns a token without any UI when consent already exists, which error it returns when it cannot (so `needsInteraction` classification in `src/auth/google.ts` is right), whether a no-gesture attempt is blocked as a popup in Chrome, Edge, Firefox and Safari, and how Testing-mode consent expiry (about 7 days) affects the cached flow. If `prompt: 'none'` does not behave as expected, change `HINT_PROMPTS` in `src/auth/google.ts` (for example to `['']`) and record the change in Implementation notes.
 
 ## 13. Definition of done
 
-V5.1 is complete when all supported features work from a static GitHub Pages client against the Google Tasks API, the only custom durable representations are the literal `⭐ ` task-title prefix and the literal `🔄 ` list-title prefix, native ordering is respected, every unsupported metadata-dependent feature is removed or explicitly marked unsupported, the Microsoft import is read-only and leaves nothing persisted, all automated acceptance tests and coverage gates pass, and the Phase 5 live checklist has been executed.
+V5.1 is complete when all supported features work from a static GitHub Pages client against the Google Tasks API, the only custom durable representations are the literal `⭐ ` task-title prefix and the literal `🔄 ` list-title prefix, native ordering is respected, every unsupported metadata-dependent feature is removed or explicitly marked unsupported, the Microsoft import is read-only and leaves nothing persisted, the only Web Storage use is the two documented Google sign-in items (§1 principle 6), all automated acceptance tests and coverage gates pass, and the Phase 5 live checklist has been executed.
 
 ## 14. Official references (checked 18 December 2026)
 
@@ -608,6 +621,14 @@ Decisions and interpretations recorded while implementing Phases 0–4 (18 Decem
 - 2026-12-20 — Rendering (`src/ui/versionFormat.ts`, `VersionLine.tsx`): the instant is formatted at runtime with `Intl.DateTimeFormat` in the viewer's time zone and the active UI language (en, he, ru), short date and time with two-digit parts, so a locale decides 12 h or 24 h (English shows AM/PM, Hebrew and Russian 24 h). One parameterised message per language is split on placeholders, never concatenated; the hash and the time sit in `<bdi dir="ltr">` so Hebrew digits keep their order; the tooltip carries the full SHA and the ISO time; an invalid or missing time falls back to the hash alone.
 - 2026-12-20 — Link: for a real SHA the hash is a plain `<a target="_blank" rel="noopener noreferrer">` to `https://github.com/<owner>/<repo>/commit/<sha>`. It is a user-initiated navigation, so there is no `connect-src` or CSP change and the source scan still sees no `github.com` host in shipped `src/` (the URL is composed in the build tool and accepted only if it matches the exact commit-URL pattern). A `dev` build shows `Version dev` as plain text.
 - 2026-12-20 — Tests are deterministic: Playwright builds with a fixed `GITHUB_SHA`/`GITHUB_REPOSITORY` (`e2e/constants.ts`), unit tests pass the build info as a prop, and `scripts/check-bundle.mjs` fails a build in which `__BUILD_INFO__` was left undefined or the time is not a valid ISO instant, and, when `GITHUB_SHA` is set (CI), when the bundle lacks that commit's 7-character and full hash.
+
+### Google sign-in cache (owner decision, 2026-12-20)
+
+- 2026-12-20 — The owner had to sign in to Google on every page load and chose to relax the no-persistence rule **for Google sign-in only**. Exactly two items are now persisted, both by one module (`src/auth/sessionCache.ts`, injectable `Storage`; the only file that may touch Web Storage): `sessionStorage['alttodo.google.token']` = `{accessToken, expiresAt, scope, email}` and `localStorage['alttodo.google.hint']` = the bare email. §0, §1 principle 6, §2 (step 7 and "Session and account handling"), §9.2, §10, §11 (negative scope, new "Google sign-in cache" acceptance items 48–52) and §13 were amended in place. Microsoft tokens (MSAL stays `memoryStorage`), refresh tokens, task data, language, theme, view, caches and queues are still never persisted; IndexedDB, app-set cookies and the Cache API are still never written.
+- 2026-12-20 — **Security trade-off, accepted by the owner.** While the token record is in `sessionStorage` it is readable by any script running in the page for up to about an hour. Mitigations: the strict CSP (no inline script, no third-party script hosts except Google Identity Services), the Tasks-only scope (no Drive, Gmail, Calendar or Sheets), tab-scoped `sessionStorage` (gone when the tab closes, not shared with other tabs), no third-party scripts other than GIS, strict shape/type/size validation on read, removal on sign-out, expiry, validation failure and 401, and a rule that the token is never logged, put in a URL or the DOM, or included in an error report. The localStorage hint is a non-secret email address used only as `login_hint`.
+- 2026-12-20 — Behaviour: a stored token that is well-formed, carries the Tasks scope and has at least 5 minutes left (`MIN_VALID_MS`) is restored on load; identity (`sub`, name, picture) is re-read with one userinfo call because only the four fields above are stored; the token is treated as _unverified_ until the first Tasks response is not 401 (`HttpClient.onAuthorized` → `markVerified`), and a 401 while unverified discards it and falls back to the hint flow instead of showing the Reconnect banner. With only a hint the controller makes one silent attempt on load (no gesture: `prompt: 'none'`, then `''`); a blocked popup or any error goes back quietly to the "Continue as" card, no banner. Continue and mid-session renewal use the same `HINT_PROMPTS` sequence (`['none', '']`); once a `none` attempt reports that interaction is needed, later clicks go straight to the default prompt. "Use a different account" clears the hint and uses `prompt: 'select_account'`. A mid-session expiry first tries the silent renewal (state `expired` with `reconnecting: true`, banner hidden) and only then shows the existing Reconnect banner. A different `sub` than before purges the in-memory data (unchanged) and replaces the hint.
+- 2026-12-20 — Robustness: every storage access is in `try/catch`, so blocked, full or missing storage degrades to in-memory only without a crash or banner; a stored value that fails validation is deleted. Nothing is written until a sign-in succeeds with the Tasks scope and an email. The fake auth (`FakeAuthController`) takes the same `SessionCache`, so the e2e suite exercises restore, Continue as and sign-out without Google. Unit tests use an in-memory Storage (`src/test/memoryStorage.ts`); the storage-spy guard whitelists only these two keys with validated values (`src/test/guards.ts`); the lint rules and source scan that forbid Web Storage are relaxed for exactly `src/auth/sessionCache.ts`, and the scan requires that file to name exactly the two keys.
+- 2026-12-20 — **Unverified without a real Google login (Phase 5 spike, `docs/PHASE5-LIVE-VERIFICATION.md`):** whether GIS `requestAccessToken({prompt: 'none', login_hint})` returns a token without UI when consent exists and which error it gives otherwise; whether a no-gesture attempt is blocked as a popup in Chrome, Edge, Firefox and Safari (the code already falls back silently); and that an app in Testing mode can be forced to re-consent after about 7 days (publishing status "In production" avoids it, but needs Google verification for the sensitive Tasks scope). If `none` misbehaves, change `HINT_PROMPTS` in `src/auth/google.ts`.
 
 ### Tooling and delivery
 

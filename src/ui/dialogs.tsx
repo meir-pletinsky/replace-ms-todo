@@ -176,6 +176,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
             <p>{t('about.star')}</p>
             <p>{t('about.listMarker')}</p>
             <p>{t('about.memory')}</p>
+            <p>{t('about.signinCache')}</p>
             <div>
               <strong>{t('about.unsupported.title')}</strong>
               <ul className={styles.list}>

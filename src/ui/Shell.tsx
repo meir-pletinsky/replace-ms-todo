@@ -134,6 +134,7 @@ export function Shell({ services, authState }: { services: Services; authState: 
   }, []);
 
   const expired = authState.status === 'expired';
+  const reconnecting = authState.status === 'expired' && authState.reconnecting === true;
   const anyFailed = Object.values(snapshot.listStatus).includes('failed');
   const closeDialog = () => setDialog(null);
 
@@ -172,7 +173,7 @@ export function Shell({ services, authState }: { services: Services; authState: 
             <DemoBadge />
           </div>
         ) : null}
-        {expired ? (
+        {expired && !reconnecting ? (
           <MessageBar intent="warning" politeness="assertive">
             <MessageBarBody>
               {t('banner.expired')} {t('banner.expired.keep')}

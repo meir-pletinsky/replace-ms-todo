@@ -40,6 +40,9 @@ function violations(files: readonly SourceFile[], rules: readonly Rule[]): strin
   );
 }
 
+// The only documented exception: the Google sign-in cache (one token key, one email-hint key).
+const SESSION_CACHE_FILE = 'auth/sessionCache.ts';
+
 const STORAGE_RULES: Rule[] = [
   { pattern: /\blocalStorage\b/, label: 'localStorage' },
   { pattern: /\bsessionStorage\b/, label: 'sessionStorage' },
@@ -95,8 +98,32 @@ describe('shipped source stays inside the product scope', () => {
     expect(files.some((file) => file.path.startsWith('test/'))).toBe(false);
   });
 
-  it('never uses browser persistence', () => {
-    expect(violations(files, STORAGE_RULES)).toEqual([]);
+  it('never uses browser persistence outside the documented sign-in cache', () => {
+    const others = files.filter((file) => file.path !== SESSION_CACHE_FILE);
+    expect(violations(others, STORAGE_RULES)).toEqual([]);
+    // Even the cache module may only touch web storage, nothing else persistent.
+    const cache = files.filter((file) => file.path === SESSION_CACHE_FILE);
+    expect(cache).toHaveLength(1);
+    expect(
+      violations(
+        cache,
+        STORAGE_RULES.filter((rule) => !/^(local|session)Storage$/.test(rule.label)),
+      ),
+    ).toEqual([]);
+  });
+
+  it('keeps the sign-in cache to exactly one session key and one local hint key', () => {
+    const cache = files.find((file) => file.path === SESSION_CACHE_FILE)?.text ?? '';
+    expect([...cache.matchAll(/'(alttodo\.[A-Za-z.]+)'/g)].map((match) => match[1])).toEqual([
+      'alttodo.google.token',
+      'alttodo.google.hint',
+    ]);
+    // No other module may name the keys or reach for Storage methods directly.
+    const others = files.filter((file) => file.path !== SESSION_CACHE_FILE);
+    expect(others.filter((file) => /alttodo\.google\./.test(file.text))).toEqual([]);
+    expect(others.filter((file) => /\.(setItem|getItem|removeItem)\s*\(/.test(file.text))).toEqual(
+      [],
+    );
   });
 
   it('never references Drive, Sheets, Calendar, Gmail or appDataFolder', () => {

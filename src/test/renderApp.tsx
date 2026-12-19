@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, onTestFinished } from 'vitest';
+import type { SessionCache } from '../auth/sessionCache';
 import { readConfig } from '../config';
 import {
   createFakeEnvironment,
@@ -42,6 +43,8 @@ export interface RenderAppOptions {
   allowFailedLists?: boolean;
   /** Simulates a build without a Microsoft client ID. */
   microsoftConfigured?: boolean;
+  /** The Google sign-in cache; tests run without one (nothing remembered) unless they pass it. */
+  cache?: SessionCache;
 }
 
 /**
@@ -71,7 +74,10 @@ function microsoftForTests(fake: FakeEnvironment, configured: boolean): Microsof
 
 /** Renders the real app against the in-memory fake backend; no OAuth or network is involved. */
 export async function renderApp(options: RenderAppOptions = {}): Promise<AppHarness> {
-  const fake = createFakeEnvironment(options.server ? { server: options.server } : {});
+  const fake = createFakeEnvironment({
+    ...(options.server ? { server: options.server } : {}),
+    ...(options.cache ? { cache: options.cache } : {}),
+  });
   options.prepare?.(fake);
 
   const requests: RecordedRequest[] = [];
@@ -96,6 +102,8 @@ export async function renderApp(options: RenderAppOptions = {}): Promise<AppHarn
     stopRefresh();
     stopSession();
   });
+  // Like main.tsx: a page load restores the cached session before anything is drawn.
+  if (options.cache) services.auth.prepare();
 
   const user = userEvent.setup();
   const { container, unmount: unmountTree } = render(

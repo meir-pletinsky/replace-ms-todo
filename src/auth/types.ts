@@ -25,7 +25,13 @@ export type AuthState =
   | { status: 'signed-out'; error?: AuthFailure }
   | { status: 'signing-in'; user?: AuthUser }
   | { status: 'signed-in'; user: AuthUser }
-  | { status: 'expired'; user: AuthUser; error?: AuthFailure };
+  | {
+      status: 'expired';
+      user: AuthUser;
+      error?: AuthFailure;
+      /** A quiet, hinted re-authentication is running; the reconnect banner waits for its result. */
+      reconnecting?: boolean;
+    };
 
 export interface SignInOptions {
   /** Ask Google to show the account chooser (used for "Use a different account"). */
@@ -39,11 +45,15 @@ export interface AuthController {
   getState(): AuthState;
   subscribe(listener: () => void): () => void;
   getAccessToken(): string | undefined;
-  /** Loads provider scripts without any user interaction or popup. */
+  /** The remembered account (email) that "Continue as" offers, if any. */
+  getHint(): string | undefined;
+  /** Loads provider scripts and quietly restores or renews a remembered session; never needs a gesture. */
   prepare(): void;
   /** Must be called from a user gesture. Never rejects; failures are reported in the state. */
   signIn(options?: SignInOptions): Promise<void>;
   signOut(): Promise<void>;
   /** The API answered 401: keep the user, drop the token, ask the user to reconnect. */
   markExpired(): void;
+  /** The API accepted the current token (a restored token is then no longer "unverified"). */
+  markVerified(): void;
 }

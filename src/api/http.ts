@@ -20,6 +20,8 @@ export interface HttpClientOptions {
   getToken: () => string | undefined;
   /** Called on 401 with the token that was rejected (undefined when there was none). */
   onUnauthorized?: (token: string | undefined) => void;
+  /** Called when a request succeeded with the token that was sent. */
+  onAuthorized?: (token: string) => void;
   fetchImpl?: typeof fetch;
   maxConcurrent?: number;
   maxRetries?: number;
@@ -91,8 +93,10 @@ function kindForStatus(status: number, reason: string | undefined): ApiErrorKind
 
 /** Fetch wrapper: concurrency cap, retry with exponential backoff and jitter, abort and timeout. */
 export class HttpClient {
-  private readonly options: Required<Omit<HttpClientOptions, 'onUnauthorized' | 'fetchImpl'>> &
-    Pick<HttpClientOptions, 'onUnauthorized' | 'fetchImpl'>;
+  private readonly options: Required<
+    Omit<HttpClientOptions, 'onUnauthorized' | 'onAuthorized' | 'fetchImpl'>
+  > &
+    Pick<HttpClientOptions, 'onUnauthorized' | 'onAuthorized' | 'fetchImpl'>;
   private active = 0;
   private readonly waiting: (() => void)[] = [];
 
@@ -214,7 +218,10 @@ export class HttpClient {
           cause: error,
         });
       }
-      if (response.ok) return this.parseSuccess<T>(text, idempotent);
+      if (response.ok) {
+        this.options.onAuthorized?.(token);
+        return this.parseSuccess<T>(text, idempotent);
+      }
       throw this.toError(response, text, idempotent, token);
     } finally {
       clearTimeout(timer);

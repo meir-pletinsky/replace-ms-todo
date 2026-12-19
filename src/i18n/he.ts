@@ -19,8 +19,9 @@ export const he: Record<MessageKey, Message> = {
 
   'signin.title': 'התחברו כדי להמשיך',
   'signin.description':
-    'AltToDo עובד ישירות על Google Tasks שלכם. המשימות נשארות בחשבון Google שלכם; האפליקציה אינה שומרת דבר.',
+    'AltToDo עובד ישירות על Google Tasks שלכם. המשימות נשארות בחשבון Google שלכם; האפליקציה אינה שומרת נתוני משימות משלה.',
   'signin.button': 'התחברות עם Google',
+  'signin.continueAs': 'המשך בתור {email}',
   'signin.working': 'מתחבר…',
   'signin.notConfigured':
     'ההתחברות עדיין לא הוגדרה באתר הזה. בעל האתר צריך לספק מזהה לקוח של Google.',
@@ -219,6 +220,8 @@ export const he: Record<MessageKey, Message> = {
     'הוא מוסיף לרשימות הסכמה אחת: “🔄 ” (סמל ורווח) בתחילת כותרת הרשימה מסמן רשימה שיובאה מ-Microsoft To Do. האפליקציה מסתירה אותו; ב-Google Tasks הוא מוצג כטקסט רגיל.',
   'about.memory':
     'שפה, ערכת נושא, התצוגה הנבחרת והחיפוש נשמרים רק כל עוד הדף פתוח, ומתאפסים בטעינה מחדש.',
+  'about.signinCache':
+    'היוצא מן הכלל היחיד הוא ההתחברות ל-Google: אסימון הגישה של Google (בתוקף כשעה) נשמר באחסון ההפעלה של הלשונית, וכתובת הדוא״ל שלכם באחסון המקומי, כך שטעינה מחדש לא מנתקת אתכם. התנתקות מוחקת את שניהם. משימות והתחברות ל-Microsoft אינן נשמרות לעולם.',
   'about.unsupported.title': 'לא נתמך',
   'about.unsupported.myDay': 'היום שלי ותכנון יומי ידני אחר',
   'about.unsupported.groups': 'קבוצות רשימות, צבעים, רקעים וערכות נושא שמורות',

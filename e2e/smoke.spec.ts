@@ -45,6 +45,7 @@ test('shows a sign-in screen first and no tasks until signed in', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'AltToDo' })).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByText('Buy groceries')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
 });
 
 test('shows the build version on the sign-in card and at the end of the sidebar', async ({
@@ -290,7 +291,10 @@ test('downloads JSON and CSV exports under the Content-Security-Policy', async (
   expect(csv.suggestedFilename()).toMatch(/\.csv$/);
 });
 
-test('reload forgets the session and every piece of UI state', async ({ page }) => {
+const storedKeys = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].sort());
+
+test('reload keeps the Google session but forgets every piece of UI state', async ({ page }) => {
   await signIn(page);
   await page.getByRole('navigation').getByRole('button', { name: /^Home/ }).click();
   await page.getByRole('searchbox', { name: 'Search tasks' }).fill('Fix');
@@ -299,10 +303,68 @@ test('reload forgets the session and every piece of UI state', async ({ page }) 
 
   await page.reload();
 
-  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  // Still signed in, with no prompt, but the page is back to its defaults.
+  await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.getByText('Buy groceries')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  await expect(page.getByRole('searchbox', { name: 'Search tasks' })).toHaveValue('');
+
+  // Exactly the two documented sign-in items; the token is never exposed in the DOM or URL.
+  expect(await storedKeys(page)).toEqual(['alttodo.google.hint', 'alttodo.google.token']);
+  const token = await page.evaluate(
+    () =>
+      (
+        JSON.parse(sessionStorage.getItem('alttodo.google.token') ?? '{}') as {
+          accessToken: string;
+        }
+      ).accessToken,
+  );
+  expect(token).toBeTruthy();
+  expect(await page.content()).not.toContain(token);
+  expect(page.url()).not.toContain(token);
   expect(await page.evaluate(() => document.cookie)).toBe('');
   expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+});
+
+test('a new tab offers Continue as and signs in with one click', async ({ page, context }) => {
+  await signIn(page);
+
+  const tab = await context.newPage();
+  const problems: string[] = [];
+  tab.on('console', (message) => {
+    if (/content security policy/i.test(message.text())) problems.push(message.text());
+  });
+  tab.on('pageerror', (error) => problems.push(error.message));
+  await tab.goto('./');
+
+  // The email hint is shared across tabs; the session token is not.
+  expect(await storedKeys(tab)).toEqual(['alttodo.google.hint']);
+  const continueAs = tab.getByRole('button', { name: /Continue as .*demo@example\.test/ });
+  await expect(continueAs).toBeVisible();
+  await expect(tab.getByRole('button', { name: 'Use a different account' })).toBeVisible();
+  await expect(tab.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(0);
+
+  await continueAs.click();
+  await expect(tab.getByText('Buy groceries')).toBeVisible();
+  expect(await storedKeys(tab)).toEqual(['alttodo.google.hint', 'alttodo.google.token']);
+  expect(problems).toEqual([]);
+});
+
+test('sign out removes both stored items, so a reload shows the plain sign-in', async ({
+  page,
+}) => {
+  await signIn(page);
+  expect(await storedKeys(page)).toEqual(['alttodo.google.hint', 'alttodo.google.token']);
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  expect(await storedKeys(page)).toEqual([]);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Continue as/ })).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  expect(await storedKeys(page)).toEqual([]);
 });

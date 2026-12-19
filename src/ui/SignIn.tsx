@@ -41,6 +41,7 @@ const useStyles = makeStyles({
   },
   links: { display: 'flex', gap: tokens.spacingHorizontalM, alignItems: 'center' },
   brand: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM },
+  choices: { display: 'grid', gap: tokens.spacingVerticalS },
 });
 
 export function SignIn({
@@ -57,6 +58,7 @@ export function SignIn({
   const { t } = useI18n();
   const styles = useStyles();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const hint = auth.getHint();
 
   return (
     <main className={styles.page}>
@@ -80,15 +82,38 @@ export function SignIn({
             <MessageBarBody>{t(`signin.error.${failure.kind}`)}</MessageBarBody>
           </MessageBar>
         ) : null}
-        <Button
-          appearance="primary"
-          size="large"
-          disabled={!auth.configured || signingIn}
-          icon={signingIn ? <Spinner size="tiny" /> : undefined}
-          onClick={() => void auth.signIn()}
-        >
-          {signingIn ? t('signin.working') : t('signin.button')}
-        </Button>
+        {hint && auth.configured ? (
+          <div className={styles.choices}>
+            <Button
+              appearance="primary"
+              size="large"
+              disabled={signingIn}
+              icon={signingIn ? <Spinner size="tiny" /> : undefined}
+              onClick={() => void auth.signIn()}
+            >
+              {signingIn
+                ? t('signin.working')
+                : t('signin.continueAs', { email: `\u2066${hint}\u2069` })}
+            </Button>
+            <Button
+              appearance="secondary"
+              disabled={signingIn}
+              onClick={() => void auth.signIn({ selectAccount: true })}
+            >
+              {t('account.switch')}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            appearance="primary"
+            size="large"
+            disabled={!auth.configured || signingIn}
+            icon={signingIn ? <Spinner size="tiny" /> : undefined}
+            onClick={() => void auth.signIn()}
+          >
+            {signingIn ? t('signin.working') : t('signin.button')}
+          </Button>
+        )}
         <div className={styles.footer}>
           <LanguageSelect />
           <div className={styles.links}>

@@ -53,14 +53,35 @@
 
       <h2>What the app stores</h2>
       <p>
-        Nothing on your device and nothing on any server of ours. The app does not use local
-        storage, session storage, IndexedDB, cookies, or the browser cache for its own data. Access
-        tokens are kept only in memory and disappear when you close or reload the page. The only
-        information the app stores anywhere is two small text prefixes on Google Tasks titles: the
-        &ldquo;&#11088;&rdquo; prefix on a task title, which marks the task as important, and the
-        &ldquo;&#128260;&rdquo; prefix on a list title, which marks the list as imported from
-        Microsoft To Do. Both are stored by Google Tasks together with the task or list, and Google
-        Tasks shows them as ordinary text.
+        Nothing on any server of ours, and almost nothing on your device. The app does not use
+        IndexedDB, cookies, or the browser cache, and it keeps your task data, language, theme and
+        view only in memory for as long as the page is open. The only information the app stores
+        anywhere is two small text prefixes on Google Tasks titles: the &ldquo;&#11088;&rdquo;
+        prefix on a task title, which marks the task as important, and the &ldquo;&#128260;&rdquo;
+        prefix on a list title, which marks the list as imported from Microsoft To Do. Both are
+        stored by Google Tasks together with the task or list, and Google Tasks shows them as
+        ordinary text.
+      </p>
+      <p>
+        To save you from signing in again on every page load, the app keeps two items in your
+        browser after you sign in with Google, and nothing else:
+      </p>
+      <ul>
+        <li>
+          Your Google access token, with its expiry time, scope and email address, in session
+          storage. It is valid for about an hour, belongs to the current browser tab and is gone
+          when the tab closes.
+        </li>
+        <li>
+          Your email address, in local storage, so a later visit can offer &ldquo;Continue as&rdquo;
+          your account. It is not a secret and is used only to pre-select your account when signing
+          in.
+        </li>
+      </ul>
+      <p>
+        Both are removed when you sign out. Microsoft access tokens used for the import are kept
+        only in memory and disappear when you close the import wizard or reload the page. If your
+        browser blocks storage, the app simply keeps these in memory instead.
       </p>
 
       <h2>What the app never touches</h2>
@@ -76,8 +97,9 @@
 
       <h2>Signing out and revoking access</h2>
       <p>
-        Signing out clears everything held in memory and revokes the Google access token. You can
-        also remove access at any time from your Google account permissions page.
+        Signing out removes the stored Google access token and the stored email address, clears
+        everything held in memory and revokes the Google access token. You can also remove access at
+        any time from your Google account permissions page.
       </p>
 
       <p><a href="./">Back to AltToDo</a></p>

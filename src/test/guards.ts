@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import { HINT_KEY, TOKEN_KEY, isValidEmail, parseStoredToken } from '../auth/sessionCache';
 
 /**
  * Negative-scope tooling (spec §11, tests 23 and 25). Installed once for the whole suite:
@@ -26,7 +27,34 @@ export interface NetworkRecord {
 
 const networkLog: NetworkRecord[] = [];
 const storageWrites: string[] = [];
+const allowedStorageWrites: string[] = [];
 let microsoftAllowed = false;
+
+/**
+ * The only Web Storage writes the app may ever make (spec §1 principle 6): the Google token record
+ * in sessionStorage and the bare email hint in localStorage, each with a strictly valid shape.
+ * Removing those two keys is allowed; `clear()` and every other key or value are violations.
+ */
+function isAllowedStorageWrite(
+  storage: Storage,
+  method: 'setItem' | 'removeItem' | 'clear',
+  args: unknown[],
+): boolean {
+  const key = args[0];
+  if (method === 'clear') return false;
+  if (storage === window.sessionStorage && key === TOKEN_KEY) {
+    return method === 'removeItem' || parseStoredToken(String(args[1])) !== undefined;
+  }
+  if (storage === window.localStorage && key === HINT_KEY) {
+    return method === 'removeItem' || isValidEmail(args[1]);
+  }
+  return false;
+}
+
+/** Whitelisted writes recorded so far (they are not violations, but tests may assert on them). */
+export function getAllowedStorageWrites(): readonly string[] {
+  return allowedStorageWrites;
+}
 
 /** Microsoft hosts may be contacted only inside the import wizard after sign-in starts (§9.2). */
 export function setMicrosoftAllowed(value: boolean): void {
@@ -44,6 +72,7 @@ export function getStorageWrites(): readonly string[] {
 export function resetGuardLogs(): void {
   networkLog.length = 0;
   storageWrites.length = 0;
+  allowedStorageWrites.length = 0;
   microsoftAllowed = false;
 }
 
@@ -145,7 +174,9 @@ export function installGuards(): void {
       configurable: true,
       writable: true,
       value: function guardedStorage(this: Storage, ...args: unknown[]) {
-        storageWrites.push(`${method}(${args.map(String).join(', ')})`);
+        const description = `${method}(${args.map(String).join(', ')})`;
+        if (isAllowedStorageWrite(this, method, args)) allowedStorageWrites.push(description);
+        else storageWrites.push(description);
         return original.apply(this, args);
       },
     });
