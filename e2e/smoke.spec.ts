@@ -1,6 +1,9 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { E2E_REPOSITORY, E2E_SHA } from './constants';
 
 const ORIGIN = 'http://localhost:4173';
+const SHORT_SHA = E2E_SHA.slice(0, 7);
+const COMMIT_URL = `https://github.com/${E2E_REPOSITORY}/commit/${E2E_SHA}`;
 
 // Every test runs against the in-memory fake backend; nothing may leave the page's own origin and
 // the Content-Security-Policy must never block anything the app needs.
@@ -42,6 +45,53 @@ test('shows a sign-in screen first and no tasks until signed in', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'AltToDo' })).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByText('Buy groceries')).toHaveCount(0);
+});
+
+test('shows the build version on the sign-in card and at the end of the sidebar', async ({
+  page,
+}) => {
+  await page.goto('./');
+  const line = page.getByTestId('version-line');
+  await expect(line).toHaveText(
+    new RegExp(`^Version ${SHORT_SHA} · built \\d{2}/\\d{2}/\\d{4}, \\d{2}:\\d{2}\\s?(AM|PM)$`),
+  );
+  await expect(line).toHaveAttribute('title', new RegExp(`${E2E_SHA}.*\\d{4}-\\d{2}-\\d{2}T`));
+  const link = line.getByRole('link', { name: SHORT_SHA });
+  await expect(link).toHaveAttribute('href', COMMIT_URL);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('he');
+  await expect(line).toContainText('גרסה');
+  await expect(line.locator('bdi[dir="ltr"]')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'שפה' }).selectOption('en');
+
+  await signIn(page);
+  const sidebarLine = page.getByRole('navigation').getByTestId('version-line');
+  await expect(sidebarLine).toContainText(`Version ${SHORT_SHA}`);
+  await expect(page.getByTestId('version-line')).toHaveCount(1);
+
+  // Reachable by scrolling a short sidebar, and clear of the About button above it.
+  await page.setViewportSize({ width: 1200, height: 360 });
+  await sidebarLine.scrollIntoViewIfNeeded();
+  await expect(sidebarLine).toBeInViewport();
+  const about = await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'About' })
+    .boundingBox();
+  const box = await sidebarLine.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(about!.y + about!.height - 1);
+});
+
+test('keeps the build version in the navigation drawer on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Sign in with Google' }).click();
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  const line = page.getByRole('navigation').getByTestId('version-line');
+  await line.scrollIntoViewIfNeeded();
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(`Version ${SHORT_SHA}`);
 });
 
 test('serves the logo icons from the site root with the right content types', async ({ page }) => {

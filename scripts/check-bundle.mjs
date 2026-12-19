@@ -40,8 +40,55 @@ function walk(dir) {
   });
 }
 
-/** @returns {string[]} human-readable problems; empty when the bundle is clean */
-export function checkBundle(distDir) {
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+// Vite inlines the metadata as an object literal; the minifier may unquote keys and switch quotes.
+const BUILD_FIELD = (name) =>
+  new RegExp(`["'\`]?${name}["'\`]?\\s*:\\s*["'\`]([^"'\`]*)["'\`]`, 'g');
+const BUILD_PLACEHOLDER = /\b__BUILD_INFO__\b/;
+
+/**
+ * The footer's build metadata must be baked into the bundle (never left as an undefined
+ * placeholder). When the commit this build was made from is known (CI sets GITHUB_SHA), the
+ * bundle must carry exactly that commit.
+ * @returns {string[]} problems found in the app's JavaScript
+ */
+function checkBuildInfo(scripts, expectedSha) {
+  const problems = [];
+  const placeholder = scripts.find(({ content }) => BUILD_PLACEHOLDER.test(content));
+  if (placeholder) {
+    return [`${placeholder.rel}: build metadata placeholder was not replaced at build time`];
+  }
+  const values = (name) =>
+    scripts.flatMap(({ content }) => [...content.matchAll(BUILD_FIELD(name))].map((m) => m[1]));
+  const builtAt = values('builtAt').filter(
+    (value) => ISO_UTC.test(value) && !Number.isNaN(Date.parse(value)),
+  );
+  if (builtAt.length === 0) problems.push('build metadata: no valid ISO-8601 UTC build time found');
+
+  const shortShas = values('shortSha');
+  const fullShas = values('fullSha');
+  if (expectedSha) {
+    const full = expectedSha.trim().toLowerCase();
+    if (!/^[0-9a-f]{40,64}$/.test(full)) {
+      problems.push('build metadata: GITHUB_SHA is not a full commit SHA');
+    } else {
+      if (!shortShas.includes(full.slice(0, 7))) {
+        problems.push(`build metadata: short commit ${full.slice(0, 7)} not found`);
+      }
+      if (!fullShas.includes(full)) problems.push('build metadata: full commit SHA not found');
+    }
+  } else if (shortShas.length === 0 || fullShas.length === 0) {
+    problems.push('build metadata: no commit hash found');
+  }
+  return problems;
+}
+
+/**
+ * @param {string} distDir
+ * @param {{ expectedSha?: string }} [options] `expectedSha`: the commit the bundle must carry
+ * @returns {string[]} human-readable problems; empty when the bundle is clean
+ */
+export function checkBundle(distDir, options = {}) {
   const problems = [];
   if (!existsSync(distDir)) return [`${distDir} does not exist; run the build first`];
 
@@ -74,9 +121,11 @@ export function checkBundle(distDir) {
     if (!existsSync(join(distDir, icon))) problems.push(`missing icon file ${icon}`);
   }
   const textFiles = walk(distDir).filter((f) => /\.(html|js|mjs|css|json|svg|map|txt)$/.test(f));
+  const scripts = [];
   for (const file of textFiles) {
     const rel = relative(distDir, file).replaceAll('\\', '/');
     const content = readFileSync(file, 'utf8');
+    if (/\.m?js$/.test(file)) scripts.push({ rel, content });
     if (content.includes(FAKE_BACKEND_SENTINEL)) problems.push(`${rel}: contains the fake backend`);
     for (const { pattern, label } of FORBIDDEN) {
       if (pattern.test(content)) problems.push(`${rel}: references ${label}`);
@@ -85,6 +134,7 @@ export function checkBundle(distDir) {
       if (pattern.test(content)) problems.push(`${rel}: looks like it embeds a ${label}`);
     }
   }
+  problems.push(...checkBuildInfo(scripts, options.expectedSha));
   return problems;
 }
 
@@ -93,7 +143,9 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const dirArg = process.argv.indexOf('--dir');
   const distDir = resolve(dirArg > -1 ? (process.argv[dirArg + 1] ?? 'dist') : 'dist');
-  const problems = checkBundle(distDir);
+  // CI and the manual deploy build set GITHUB_SHA; locally the commit comes from git (or "dev").
+  const expectedSha = process.env.GITHUB_SHA?.trim() || undefined;
+  const problems = checkBundle(distDir, expectedSha ? { expectedSha } : {});
   if (problems.length > 0) {
     console.error(`Bundle check failed:\n - ${problems.join('\n - ')}`);
     process.exit(1);

@@ -53,6 +53,10 @@ export const he: Record<MessageKey, Message> = {
   'account.switch': 'שימוש בחשבון אחר',
   'account.reconnect': 'התחברות מחדש',
   'lang.label': 'שפה',
+  'version.line': 'גרסה {hash} · נבנתה {time}',
+  'version.lineNoTime': 'גרסה {hash}',
+  'version.title': 'קומיט {sha}, נבנתה {iso}',
+  'version.titleNoTime': 'קומיט {sha}',
 
   'banner.expired': 'תוקף ההתחברות פג. התחברו מחדש כדי להמשיך.',
   'banner.expired.keep': 'השינויים שלכם נשמרו וישלחו לאחר ההתחברות מחדש.',

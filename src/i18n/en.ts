@@ -57,6 +57,10 @@ export const en = {
   'account.switch': 'Use a different account',
   'account.reconnect': 'Reconnect',
   'lang.label': 'Language',
+  'version.line': 'Version {hash} · built {time}',
+  'version.lineNoTime': 'Version {hash}',
+  'version.title': 'Commit {sha}, built {iso}',
+  'version.titleNoTime': 'Commit {sha}',
 
   'banner.expired': 'Session expired. Reconnect to keep working.',
   'banner.expired.keep': 'Your changes are kept and will be sent after you reconnect.',

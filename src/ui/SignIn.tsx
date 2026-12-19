@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 import { DemoBadge, LanguageSelect } from './controls';
 import { AboutDialog, privacyUrl } from './dialogs';
 import { LogoMark } from './LogoMark';
+import { VersionLine } from './VersionLine';
 
 const useStyles = makeStyles({
   page: {
@@ -99,6 +100,7 @@ export function SignIn({
             </Link>
           </div>
         </div>
+        <VersionLine />
       </div>
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </main>

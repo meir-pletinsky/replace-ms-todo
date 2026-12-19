@@ -90,6 +90,7 @@ Use repository **variables**, not secrets (the values are public and end up in t
    ```
 2. Rebuild and redeploy: **Actions → "CI and deploy" → Run workflow** on `main` (or `gh workflow run ci.yml --repo meir-pletinsky/replace-ms-todo --ref main`). A manual run on `main` deploys; wait for the **Deploy to GitHub Pages** job to finish.
 3. Open <https://alttodo.app/> in a private window. The "Sign-in is not configured for this deployment yet" message must be gone. (The old address <https://meir-pletinsky.github.io/replace-ms-todo/> now redirects here.) A deploy does not change the custom domain, which is a repository Pages setting, and the workflow needs no `CNAME` file.
+4. **After every deploy, verify the build footer.** The sign-in card and the end of the sidebar show `Version <7-character hash> · built <local date time>`. The hash must match the latest `main` commit (`git rev-parse --short=7 origin/main`, or the commit list on GitHub; the hash is a link to that commit) and the time must be the time of the workflow run in your own time zone. A hash that does not match, or `Version dev`, means the old build is still cached or the deploy did not publish.
 
 ## 4. First sign-in
 

@@ -8,6 +8,7 @@ import {
   STATIC_PAGE_CSP_DIRECTIVES,
   serializeCsp,
 } from './tools/csp.ts';
+import { resolveBuildInfo } from './tools/buildInfo.ts';
 
 /** Hosting: the site is served from the root of its own domain (alttodo.app), so the base is `/`. */
 const BASE = '/';
@@ -49,6 +50,8 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), cspMetaPlugin()],
     define: {
       __FAKE_BACKEND__: JSON.stringify(fakeBackend),
+      // Captured once per build or dev-server start.
+      __BUILD_INFO__: JSON.stringify(resolveBuildInfo()),
     },
     build: {
       sourcemap: false,

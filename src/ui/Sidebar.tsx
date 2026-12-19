@@ -21,6 +21,7 @@ import { AppIcon, type IconName } from './icons';
 import { IMPORTED_ICON_COLOR } from './importedColor';
 import { LogoMark } from './LogoMark';
 import { VisuallyHidden } from './announcer';
+import { VersionLine } from './VersionLine';
 import type { View } from './viewModel';
 
 export type ListDialog =
@@ -345,6 +346,7 @@ export function Sidebar({
         >
           {t('about.open')}
         </Button>
+        <VersionLine />
       </div>
     </nav>
   );

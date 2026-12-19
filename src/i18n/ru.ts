@@ -57,6 +57,10 @@ export const ru: Record<MessageKey, Message> = {
   'account.switch': 'Другой аккаунт',
   'account.reconnect': 'Подключиться снова',
   'lang.label': 'Язык',
+  'version.line': 'Версия {hash} · собрана {time}',
+  'version.lineNoTime': 'Версия {hash}',
+  'version.title': 'Коммит {sha}, сборка {iso}',
+  'version.titleNoTime': 'Коммит {sha}',
 
   'banner.expired': 'Сеанс истёк. Подключитесь снова, чтобы продолжить.',
   'banner.expired.keep':

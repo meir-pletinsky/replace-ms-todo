@@ -19,13 +19,19 @@ const ICON_LINKS = [
   '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
 ].join('');
 
+const FULL = '1a65c61d3f4b5a6978c0d1e2f3a4b5c6d7e8f901';
+const SHORT = FULL.slice(0, 7);
+const BUILT = '2026-12-12T16:33:00.000Z';
+
+const META = `var B={shortSha:\`${SHORT}\`,fullSha:\`${FULL}\`,builtAt:\`${BUILT}\`,commitUrl:\`\`};`;
+
 /** A minimal bundle that satisfies every rule; tests override one file to break one rule. */
 function cleanBundle(): Files {
   return {
     'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script type="module" src="/assets/index-abc.js"></script></body></html>`,
     'redirect.html': `<html><head>${CSP(REDIRECT_CSP_DIRECTIVES)}</head><body></body></html>`,
     'privacy.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body>Privacy</body></html>`,
-    'assets/index-abc.js': 'console.log("AltToDo");',
+    'assets/index-abc.js': `console.log("AltToDo");${META}`,
     'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
     'favicon.ico': 'ico',
     'apple-touch-icon.png': 'png',
@@ -45,12 +51,78 @@ function writeBundle(files: Files): string {
 
 const problemsWith = (overrides: Files, remove: string[] = []): string[] => {
   const files = { ...cleanBundle(), ...overrides };
+  // A test that rewrites the script to break one rule keeps valid build metadata.
+  if (overrides['assets/index-abc.js'] !== undefined) files['assets/index-abc.js'] += `;${META}`;
   for (const name of remove) delete files[name];
   return checkBundle(writeBundle(files));
 };
 
+const buildInfoProblems = (script: string, expectedSha?: string): string[] =>
+  checkBundle(
+    writeBundle({ ...cleanBundle(), 'assets/index-abc.js': script }),
+    expectedSha ? { expectedSha } : {},
+  );
+
 afterEach(() => {
   for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('check-bundle build metadata (version footer)', () => {
+  it('accepts the commit and time the build baked in, in any minifier quoting style', () => {
+    expect(buildInfoProblems(META, FULL)).toEqual([]);
+    const quoted = `var B={"shortSha":"${SHORT}","fullSha":"${FULL}","builtAt":"${BUILT}","commitUrl":""};`;
+    expect(buildInfoProblems(quoted, FULL.toUpperCase())).toEqual([]);
+  });
+
+  it('accepts a dev build locally, where no commit is expected', () => {
+    const dev = `var B={shortSha:\`dev\`,fullSha:\`dev\`,builtAt:\`${BUILT}\`,commitUrl:\`\`};`;
+    expect(buildInfoProblems(dev)).toEqual([]);
+  });
+
+  it('fails when the placeholder was left in the bundle', () => {
+    expect(buildInfoProblems('var B=__BUILD_INFO__;', FULL)).toEqual([
+      'assets/index-abc.js: build metadata placeholder was not replaced at build time',
+    ]);
+    expect(buildInfoProblems('var B=__BUILD_INFO__;')).toHaveLength(1);
+  });
+
+  it('fails when the build time is missing or not an ISO-8601 UTC instant', () => {
+    const withTime = (time: string) =>
+      `var B={shortSha:\`${SHORT}\`,fullSha:\`${FULL}\`,builtAt:\`${time}\`};`;
+    const missing = ['build metadata: no valid ISO-8601 UTC build time found'];
+    expect(buildInfoProblems('console.log(1)', FULL)).toEqual(expect.arrayContaining(missing));
+    for (const bad of [
+      '',
+      'yesterday',
+      '2026-12-12',
+      '2026-13-45T99:99:99Z',
+      '2026-12-12T16:33:00+02:00',
+    ]) {
+      expect(buildInfoProblems(withTime(bad), FULL), bad).toEqual(missing);
+    }
+  });
+
+  it('fails in CI when the bundle carries a different commit than the one being built', () => {
+    const other = 'abcdef0123456789abcdef0123456789abcdef01';
+    expect(buildInfoProblems(META, other)).toEqual([
+      'build metadata: short commit abcdef0 not found',
+      'build metadata: full commit SHA not found',
+    ]);
+    const dev = `var B={shortSha:\`dev\`,fullSha:\`dev\`,builtAt:\`${BUILT}\`};`;
+    expect(buildInfoProblems(dev, FULL)).toEqual([
+      `build metadata: short commit ${SHORT} not found`,
+      'build metadata: full commit SHA not found',
+    ]);
+    expect(buildInfoProblems(META, 'not-a-sha')).toEqual([
+      'build metadata: GITHUB_SHA is not a full commit SHA',
+    ]);
+  });
+
+  it('fails locally when no commit hash is present at all', () => {
+    expect(buildInfoProblems(`var B={builtAt:\`${BUILT}\`};`)).toEqual([
+      'build metadata: no commit hash found',
+    ]);
+  });
 });
 
 describe('check-bundle (acceptance 41, spec §2)', () => {

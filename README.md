@@ -128,6 +128,7 @@ On every push to `main` (and every manual run of the workflow on `main`) it runs
 - Vite uses the base path `/` (the site is served from the root of its own domain; the dev server and `vite preview` use the same base). Redirect and privacy URLs are derived from `window.location.origin` and `import.meta.env.BASE_URL`, never hard-coded. There is no client-side routing and no `404.html`.
 - GitHub Pages cannot set response headers, so the Content-Security-Policy is delivered with a `<meta http-equiv>` tag. `style-src` includes `'unsafe-inline'` because Fluent UI's CSS-in-JS injects styles at runtime (an accepted, documented trade-off); scripts never allow inline code.
 - `redirect.html` (the Microsoft sign-in redirect page) and `privacy.html` are part of the build output.
+- Build metadata: the sign-in card and the end of the sidebar show `Version <7-character commit hash> · built <date time>` (the hash links to the commit, the time is shown in the viewer's time zone). The values are injected at build time from `GITHUB_SHA` (CI and manual deploys), else `git rev-parse`, else `dev`; the feature stores nothing and makes no request. `npm run check:bundle` verifies them when `GITHUB_SHA` is set.
 
 ## Privacy
 

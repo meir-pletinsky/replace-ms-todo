@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_REPOSITORY, E2E_SHA } from './e2e/constants';
 
 const PORT = 4173;
 
@@ -18,5 +19,10 @@ export default defineConfig({
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env['CI'],
     timeout: 180_000,
+    env: {
+      ...(process.env as Record<string, string>),
+      GITHUB_SHA: E2E_SHA,
+      GITHUB_REPOSITORY: E2E_REPOSITORY,
+    },
   },
 });
