@@ -159,8 +159,11 @@ function mapList(list: GraphTodoList, tasks: readonly GraphTodoTask[], report: R
 }
 
 /** Maps what was read from Microsoft To Do to an import plan, recording every loss of fidelity. */
-export function mapGraphToPlan(data: readonly GraphListWithTasks[]): ImportPlan {
-  const report: ReportEntry[] = [];
+export function mapGraphToPlan(
+  data: readonly GraphListWithTasks[],
+  unreadable: readonly ReportEntry[] = [],
+): ImportPlan {
+  const report: ReportEntry[] = [...unreadable];
   const lists = data.map(({ list, tasks }) => mapList(list, tasks, report));
   if (data.some(({ tasks }) => tasks.length > 0)) {
     report.push({ kind: 'field_dropped', detail: 'createdDateTime' });

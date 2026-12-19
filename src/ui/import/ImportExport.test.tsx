@@ -224,6 +224,49 @@ describe('import from Microsoft To Do', () => {
     expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain('Groceries');
   });
 
+  it('names a list Microsoft would not return, imports the rest, and lists what was left out', async () => {
+    const harness = await renderApp();
+    harness.graph.fail({
+      match: (url) => url.pathname.includes('/gl-groceries/tasks'),
+      status: 403,
+      times: 100,
+    });
+    await importFromMicrosoft(harness);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Microsoft would not return the tasks of “Groceries” (forbidden (403)), so it is not in this list and will not be imported.',
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Import “Groceries”' })).not.toBeInTheDocument();
+    expect(screen.getByText('Lists: 2 · Tasks and subtasks: 6')).toBeInTheDocument();
+    expect(screen.queryByText(/Lists Microsoft would not return: 1/)).not.toBeInTheDocument();
+
+    await harness.user.click(screen.getByRole('button', { name: 'Start import' }));
+    const done = await screen.findByRole('dialog', { name: 'Import finished' });
+    expect(within(done).getByText('Needs your attention')).toBeInTheDocument();
+    const items = within(done)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(items).toEqual([
+      'Lists Microsoft would not return: Groceries (forbidden (403))',
+      'Lists skipped: Flagged email',
+    ]);
+  });
+
+  it('shows only the first few entries needing attention and points to the report for the rest', async () => {
+    const harness = await renderApp();
+    harness.graph.lists = Array.from({ length: 12 }, (_, index) => ({
+      list: { id: `f${index}`, displayName: `Mail ${index}`, wellknownListName: 'flaggedEmails' },
+      tasks: [{ id: `t${index}`, title: `Task ${index}` }],
+    }));
+    await importFromMicrosoft(harness);
+    await harness.user.click(includeBox('Mail 0'));
+    await harness.user.click(screen.getByRole('button', { name: 'Start import' }));
+    const done = await screen.findByRole('dialog', { name: 'Import finished' });
+
+    expect(within(done).getAllByRole('listitem')).toHaveLength(10);
+    expect(within(done).getByText('…and 1 more entry in the report.')).toBeInTheDocument();
+  });
+
   it('shows a not-configured state and never starts a session or contacts Microsoft', async () => {
     const harness = await renderApp({ microsoftConfigured: false });
     const dialog = await openImport(harness);

@@ -322,6 +322,8 @@ export const en = {
 
   'import.preview.title': 'Review before importing',
   'import.preview.totals': 'Lists: {lists} · Tasks and subtasks: {tasks}',
+  'import.preview.unreadable':
+    'Microsoft would not return the tasks of “{name}” ({detail}), so it is not in this list and will not be imported.',
   'import.preview.empty': 'There is nothing to import.',
   'import.preview.lists': 'Lists to import',
   'import.list.include': 'Import “{name}”',
@@ -359,6 +361,7 @@ export const en = {
   'import.kind.nested_flattened': 'Deeper subtasks moved up one level',
   'import.kind.missing_parent': 'Subtasks whose parent is missing',
   'import.kind.list_skipped': 'Lists skipped',
+  'import.kind.list_unreadable': 'Lists Microsoft would not return',
   'import.kind.task_skipped': 'Tasks skipped',
   'import.kind.duplicate_skipped': 'Duplicate tasks skipped',
   'import.kind.list_failed': 'Lists that could not be created',
@@ -383,6 +386,11 @@ export const en = {
     other: '{count} items could not be created or confirmed. The report has the details.',
   },
   'import.done.report': 'Download the report',
+  'import.done.attention.title': 'Needs your attention',
+  'import.done.attention.more': {
+    one: '…and {count} more entry in the report.',
+    other: '…and {count} more entries in the report.',
+  },
   'import.done.reportJson': 'Report (JSON)',
   'import.done.reportCsv': 'Report (CSV)',
   'import.done.announce': 'The import has ended.',

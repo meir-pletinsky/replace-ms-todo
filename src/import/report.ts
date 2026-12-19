@@ -17,6 +17,7 @@ export type ReportKind =
   | 'list_skipped'
   | 'task_skipped'
   | 'duplicate_skipped'
+  | 'list_unreadable'
   | 'list_failed'
   | 'task_failed'
   | 'task_unconfirmed';

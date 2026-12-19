@@ -335,6 +335,8 @@ export const ru: Record<MessageKey, Message> = {
 
   'import.preview.title': 'Проверьте перед импортом',
   'import.preview.totals': 'Списков: {lists} · Задач и подзадач: {tasks}',
+  'import.preview.unreadable':
+    'Microsoft не отдал задачи списка «{name}» ({detail}), поэтому его нет в этом перечне и он не будет импортирован.',
   'import.preview.empty': 'Импортировать нечего.',
   'import.preview.lists': 'Списки для импорта',
   'import.list.include': 'Импортировать «{name}»',
@@ -374,6 +376,7 @@ export const ru: Record<MessageKey, Message> = {
   'import.kind.nested_flattened': 'Более глубокие подзадачи подняты на один уровень',
   'import.kind.missing_parent': 'Подзадачи, у которых нет родительской задачи',
   'import.kind.list_skipped': 'Пропущенные списки',
+  'import.kind.list_unreadable': 'Списки, которые Microsoft не отдал',
   'import.kind.task_skipped': 'Пропущенные задачи',
   'import.kind.duplicate_skipped': 'Пропущенные дубликаты',
   'import.kind.list_failed': 'Списки, которые не удалось создать',
@@ -400,6 +403,13 @@ export const ru: Record<MessageKey, Message> = {
     other: '{count} элемента не удалось создать или подтвердить. Подробности — в отчёте.',
   },
   'import.done.report': 'Скачать отчёт',
+  'import.done.attention.title': 'Требует вашего внимания',
+  'import.done.attention.more': {
+    one: '…и ещё {count} запись в отчёте.',
+    few: '…и ещё {count} записи в отчёте.',
+    many: '…и ещё {count} записей в отчёте.',
+    other: '…и ещё {count} записи в отчёте.',
+  },
   'import.done.reportJson': 'Отчёт (JSON)',
   'import.done.reportCsv': 'Отчёт (CSV)',
   'import.done.announce': 'Импорт завершён.',

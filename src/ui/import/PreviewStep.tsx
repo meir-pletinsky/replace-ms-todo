@@ -122,13 +122,23 @@ export function PreviewStep({
   }, [plan, rows, snapshot.tasks]);
 
   const includedIds = new Set(includedLists(plan, rows).map((list) => list.sourceId));
+  const unreadable = plan.report.filter((entry) => entry.kind === 'list_unreadable');
   const notes = summarizeReport(
-    plan.report.filter((entry) => entry.listId === undefined || includedIds.has(entry.listId)),
+    plan.report.filter(
+      (entry) =>
+        entry.kind !== 'list_unreadable' &&
+        (entry.listId === undefined || includedIds.has(entry.listId)),
+    ),
   );
 
   return (
     <div className={styles.stack}>
       <p>{t('import.preview.totals', { lists: totals.lists, tasks: totals.tasks })}</p>
+      {unreadable.map((entry, index) => (
+        <p key={`${entry.list}:${index}`} role="alert" dir="auto" className={styles.warning}>
+          {t('import.preview.unreadable', { name: entry.list ?? '', detail: entry.detail ?? '' })}
+        </p>
+      ))}
       {plan.lists.length === 0 ? <p>{t('import.preview.empty')}</p> : null}
 
       {plan.lists.length > 0 ? (

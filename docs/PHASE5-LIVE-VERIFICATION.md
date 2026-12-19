@@ -241,4 +241,20 @@ Out of scope for Phase 5: Google's OAuth verification (needed to remove the "unv
 | Microsoft: `AADSTS9002326` (cross-origin token redemption)           | The redirect URI is registered under the **Web** platform; move it to **Single-page application**.                                                                                              |
 | Microsoft: `AADSTS700016` / `unauthorized_client`                    | Wrong `VITE_MS_CLIENT_ID`, or the registration is not _Personal Microsoft accounts only_.                                                                                                       |
 | Microsoft: sign-in works but the import reads nothing                | `Tasks.Read` permission missing, or the account has no To Do lists (check <https://to-do.live.com/>).                                                                                           |
+| Microsoft import: one list is not imported                           | See "A Microsoft To Do list was not imported" below.                                                                                                                                            |
 | Console shows `Refused to connect/load … Content Security Policy`    | A request goes to a host that the CSP does not allow. This is a bug in the app or an unexpected host: report the blocked URL.                                                                   |
+
+### A Microsoft To Do list was not imported
+
+Work through these in order and stop at the first match:
+
+1. **Was it in the preview?** Compare the preview's list of lists with the lists in <https://to-do.live.com/>.
+   - Listed but **unticked** ("Not selected by default"): it is Microsoft's _Flagged email_ list. Tick it and import again, into a new list.
+   - A red **"Microsoft would not return the tasks of …"** line names a list Graph refused, with the HTTP status (`forbidden (403)`, `not_found (404)`, …). The other lists are still imported. Note the status; for a shared list, check whether you are its owner (`isOwner`).
+   - **Not listed at all**: Microsoft did not return it from `GET /me/todo/lists`. Microsoft To Do's built-in views (_My Day_, _Important_, _Planned_, _All_, _Assigned to me_) are **not lists** and are never returned; their tasks live in the real lists they belong to. For any other list continue with step 3.
+2. **After the import**, the finished dialog's **Needs your attention** section names (up to ten) lists that were unreadable, failed to be created or were skipped, and tasks that failed. Download the **report (JSON)** and search for `list_unreadable`, `list_skipped` and `list_failed`; `detail` holds the status. A list can also be missing from Google Tasks because the import was interrupted: the finished dialog then says so, and the report says where it stopped.
+3. **Inspect Graph itself** (only if the list never appeared in the preview): open DevTools → **Network**, filter by `graph.microsoft.com`, click **Sign in with Microsoft** and look at:
+   - `…/v1.0/me/todo/lists` — is the list in the `value` array? Its `displayName`, `wellknownListName`, `isOwner` and `isShared` tell you what kind of list it is. Is there an `@odata.nextLink` (the app follows it)?
+   - `…/v1.0/me/todo/lists/{id}/tasks?…` — the status code for that list.
+   - Never paste a response body or a token anywhere public: they contain your task titles and an access token. Remove titles before sharing.
+4. **Still unexplained**: tell a developer the list's name, whether it is shared, how many tasks it has, the exact preview and finished-dialog text, and the status codes from step 3.

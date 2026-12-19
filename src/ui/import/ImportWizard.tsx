@@ -19,7 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { MAX_IMPORT_FILE_CHARS, ImportFileError, parseExportFile } from '../../import/exportFile';
 import { GraphClient } from '../../import/graphClient';
-import type { GraphListWithTasks } from '../../import/graphTypes';
+import { readMicrosoftLists } from '../../import/graphReader';
 import { mapGraphToPlan } from '../../import/graphMapper';
 import { MicrosoftAuthError, type MicrosoftAuthSession } from '../../import/microsoftAuth';
 import type { ImportPlan } from '../../import/plan';
@@ -29,6 +29,7 @@ import {
   reportToCsv,
   reportToJson,
   type ImportReport,
+  type ReportKind,
 } from '../../import/report';
 import { runImport, type ImportOutcome, type ImportProgress } from '../../import/runner';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -54,7 +55,19 @@ const useStyles = makeStyles({
   stack: { display: 'grid', gap: tokens.spacingVerticalM },
   muted: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   buttons: { display: 'flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalS },
+  heading: { margin: 0, fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },
+  attention: { margin: 0, paddingInlineStart: '20px', display: 'grid', gap: '2px' },
 });
+
+/** What the user most needs to see by name once the import has ended, most serious first. */
+const ATTENTION_KINDS: readonly ReportKind[] = [
+  'list_unreadable',
+  'list_failed',
+  'task_failed',
+  'task_unconfirmed',
+  'list_skipped',
+];
+const MAX_ATTENTION = 10;
 
 const TITLE: Record<Phase['name'], MessageKey> = {
   source: 'import.title',
@@ -135,14 +148,11 @@ export function ImportWizard({ services, onClose }: { services: Services; onClos
         fetchImpl: services.graphFetch,
       });
       setPhase({ name: 'reading', done: 0, total: 0 });
-      const lists = await client.getLists(abort.signal);
-      const data: GraphListWithTasks[] = [];
-      for (const list of lists) {
-        setPhase({ name: 'reading', done: data.length, total: lists.length });
-        data.push({ list, tasks: await client.getTasks(list.id, abort.signal) });
-      }
+      const { data, unreadable } = await readMicrosoftLists(client, abort.signal, (done, total) =>
+        setPhase({ name: 'reading', done, total }),
+      );
       if (abort.signal.aborted) return;
-      const plan = mapGraphToPlan(data);
+      const plan = mapGraphToPlan(data, unreadable);
       current.dispose();
       setPhase({
         name: 'preview',
@@ -428,6 +438,9 @@ function DoneStep({
   const { t } = useI18n();
   const styles = useStyles();
   const failures = report.entries.filter(isFailure).length;
+  const attention = ATTENTION_KINDS.flatMap((kind) =>
+    report.entries.filter((entry) => entry.kind === kind),
+  );
   return (
     <>
       <p>
@@ -439,6 +452,27 @@ function DoneStep({
         </MessageBar>
       ) : null}
       {failures > 0 ? <p>{t('import.done.failures', { count: failures })}</p> : null}
+      {attention.length > 0 ? (
+        <section aria-labelledby="import-done-attention" className={styles.stack}>
+          <h3 id="import-done-attention" className={styles.heading}>
+            {t('import.done.attention.title')}
+          </h3>
+          <ul className={styles.attention}>
+            {attention.slice(0, MAX_ATTENTION).map((entry, index) => (
+              <li key={`${entry.kind}:${index}`}>
+                {t(`import.kind.${entry.kind}` satisfies MessageKey)}:{' '}
+                <bdi dir="auto">{[entry.list, entry.task].filter(Boolean).join(' › ')}</bdi>
+                {entry.detail ? ` (${entry.detail})` : ''}
+              </li>
+            ))}
+          </ul>
+          {attention.length > MAX_ATTENTION ? (
+            <span className={styles.muted}>
+              {t('import.done.attention.more', { count: attention.length - MAX_ATTENTION })}
+            </span>
+          ) : null}
+        </section>
+      ) : null}
       <p className={styles.muted}>{t('import.done.report')}</p>
       <div className={styles.buttons}>
         <Button icon={<AppIcon name="download" />} onClick={() => onSave('json')}>

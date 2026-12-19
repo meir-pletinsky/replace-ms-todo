@@ -180,4 +180,10 @@ describe('dropped fields and lists', () => {
     expect(result.lists[2]!.name).toHaveLength(1024);
     expect(result.report.map((e) => e.kind)).toEqual(['untitled', 'truncated_title']);
   });
+
+  it('keeps the entries about lists that could not be read, ahead of the mapping notes', () => {
+    const unreadable = [{ kind: 'list_unreadable' as const, list: 'Shared', detail: 'forbidden' }];
+    const result = mapGraphToPlan([{ list: { id: 'n' }, tasks: [] }], unreadable);
+    expect(result.report.map((e) => e.kind)).toEqual(['list_unreadable', 'untitled']);
+  });
 });

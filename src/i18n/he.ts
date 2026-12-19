@@ -317,6 +317,8 @@ export const he: Record<MessageKey, Message> = {
 
   'import.preview.title': 'בדיקה לפני הייבוא',
   'import.preview.totals': 'רשימות: {lists} · משימות ותת-משימות: {tasks}',
+  'import.preview.unreadable':
+    'Microsoft לא החזירה את המשימות של “{name}” ({detail}), ולכן הרשימה אינה מופיעה כאן ולא תיובא.',
   'import.preview.empty': 'אין מה לייבא.',
   'import.preview.lists': 'רשימות לייבוא',
   'import.list.include': 'ייבוא “{name}”',
@@ -354,6 +356,7 @@ export const he: Record<MessageKey, Message> = {
   'import.kind.nested_flattened': 'תת-משימות עמוקות יותר שהועלו רמה אחת',
   'import.kind.missing_parent': 'תת-משימות שהמשימה הראשית שלהן חסרה',
   'import.kind.list_skipped': 'רשימות שדולגו',
+  'import.kind.list_unreadable': 'רשימות ש-Microsoft לא החזירה',
   'import.kind.task_skipped': 'משימות שדולגו',
   'import.kind.duplicate_skipped': 'משימות כפולות שדולגו',
   'import.kind.list_failed': 'רשימות שלא ניתן היה ליצור',
@@ -379,6 +382,12 @@ export const he: Record<MessageKey, Message> = {
     other: '{count} פריטים לא נוצרו או לא אומתו. הפרטים בדוח.',
   },
   'import.done.report': 'הורדת הדוח',
+  'import.done.attention.title': 'דורש את תשומת לבך',
+  'import.done.attention.more': {
+    one: '…ועוד רשומה {count} בדוח.',
+    two: '…ועוד {count} רשומות בדוח.',
+    other: '…ועוד {count} רשומות בדוח.',
+  },
   'import.done.reportJson': 'דוח (JSON)',
   'import.done.reportCsv': 'דוח (CSV)',
   'import.done.announce': 'הייבוא הסתיים.',

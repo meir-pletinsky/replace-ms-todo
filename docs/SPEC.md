@@ -544,6 +544,7 @@ Decisions and interpretations recorded while implementing Phases 0–4 (18 Decem
 - 2026-12-18 — Export is disabled while the task snapshot is incomplete (a list failed to load). Own-file import limits: 8,000,000 characters, 2,000 lists, 10,000 tasks.
 - 2026-12-18 — The Graph client reads `$expand=checklistItems` and falls back to per-task `/checklistItems` on a 400/501 answer. If Graph answers 200 but silently omits `checklistItems`, steps would be lost **(unverified; Phase 5 spike)**. A Graph `@odata.nextLink` is rejected unless its origin is `https://graph.microsoft.com`.
 - 2026-12-18 — If the Google session expires during an import, the import stops (state `stopped`) and the report marks the task in flight as `task_unconfirmed`. The wizard cannot be closed (Esc or outside click) while an import runs. A new list whose name collides gets the suffix `(imported)`, the default being `My Tasks (imported)`.
+- 2026-12-19 — While reading Microsoft To Do, a list whose tasks Graph refuses (403, 404, 400, 5xx or a malformed answer) no longer aborts the whole import: the preview names the list and the HTTP status, the rest is imported, and the report gets a `list_unreadable` entry. Sign-in expiry, throttling, network errors and cancelling still stop the read, as does the case where no list at all can be read. After an import, the wizard lists by name (up to 10) the lists that were unreadable, failed or were skipped, and the failed or unconfirmed tasks; the full list stays in the downloadable report.
 
 ### Tooling and delivery
 
