@@ -11,7 +11,7 @@ export function ThemeShell({ children }: { children: ReactNode }) {
     <FluentProvider
       theme={dark ? webDarkTheme : webLightTheme}
       dir={dir}
-      style={{ height: '100%' }}
+      style={{ height: '100%', overflow: 'auto' }}
     >
       {children}
     </FluentProvider>

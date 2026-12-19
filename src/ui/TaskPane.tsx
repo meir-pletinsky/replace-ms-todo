@@ -60,6 +60,10 @@ const useStyles = makeStyles({
     display: 'grid',
     gridTemplateRows: 'auto auto auto 1fr',
     alignContent: 'start',
+    boxSizing: 'border-box',
+    width: '100%',
+    maxWidth: '1000px',
+    marginInline: 'auto',
     minWidth: 0,
     padding: tokens.spacingHorizontalL,
     gap: tokens.spacingVerticalM,
@@ -73,6 +77,7 @@ const useStyles = makeStyles({
     gap: tokens.spacingHorizontalM,
   },
   search: { flexGrow: 1, minWidth: '160px', maxWidth: '360px' },
+  field: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalS },
   add: { display: 'flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalS },
   addInput: { flexGrow: 1, minWidth: '180px' },
   list: { margin: 0, padding: 0 },
@@ -312,8 +317,8 @@ export function TaskPane({
           label={t('search.includeCompleted')}
           onChange={(_, data) => onChange({ includeCompleted: data.checked === true })}
         />
-        <label>
-          <span className={styles.muted}>{t('sort.label')} </span>
+        <label className={styles.field}>
+          <span className={styles.muted}>{t('sort.label')}</span>
           <Select
             value={sort}
             onChange={(_, data) => onChange({ sort: data.value as ViewSort })}
@@ -327,8 +332,8 @@ export function TaskPane({
           </Select>
         </label>
         {view.kind === 'all' && !model.searching ? (
-          <label>
-            <span className={styles.muted}>{t('all.groupBy')} </span>
+          <label className={styles.field}>
+            <span className={styles.muted}>{t('all.groupBy')}</span>
             <Select
               value={grouping}
               onChange={(_, data) => onChange({ grouping: data.value as AllGrouping })}

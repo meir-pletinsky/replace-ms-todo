@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { readConfig } from './config';
 import { createServices, type ServiceOverrides } from './services';
 import { App } from './ui/App';
+import './ui/global.css';
 
 async function boot(): Promise<void> {
   const container = document.getElementById('root');

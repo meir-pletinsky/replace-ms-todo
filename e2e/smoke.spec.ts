@@ -44,6 +44,21 @@ test('shows a sign-in screen first and no tasks until signed in', async ({ page 
   await expect(page.getByText('Buy groceries')).toHaveCount(0);
 });
 
+test('fills the whole window on the sign-in screen and in the app', async ({ page }) => {
+  const filled = () =>
+    page.evaluate(
+      () => document.getElementById('root')!.getBoundingClientRect().height === innerHeight,
+    );
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1, name: 'AltToDo' })).toBeVisible();
+  expect(await filled()).toBe(true);
+
+  await signIn(page);
+  expect(await filled()).toBe(true);
+  const nav = await page.getByRole('navigation').boundingBox();
+  expect(nav!.y + nav!.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
+});
+
 test('creates, stars, completes and reorders a task', async ({ page }) => {
   await signIn(page);
   await page

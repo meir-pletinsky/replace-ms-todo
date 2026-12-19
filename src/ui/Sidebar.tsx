@@ -65,7 +65,9 @@ const useStyles = makeStyles({
     textTransform: 'uppercase',
   },
   spacer: { flexGrow: 1 },
-  footer: { display: 'grid', gap: tokens.spacingVerticalS },
+  actions: { display: 'grid', gap: tokens.spacingVerticalXXS },
+  action: { justifyContent: 'flex-start' },
+  footer: { display: 'grid', gap: tokens.spacingVerticalXS },
   status: {
     display: 'flex',
     alignItems: 'center',
@@ -104,8 +106,8 @@ export function Sidebar({
           aria-current={current ? 'page' : undefined}
           onClick={() => onSelect(target)}
         >
-          <span className={styles.label} dir="auto">
-            {label}
+          <span className={styles.label}>
+            <bdi dir="auto">{label}</bdi>
           </span>
           {extra ? <span className={styles.count}>{extra}</span> : null}
         </Button>
@@ -150,8 +152,8 @@ export function Sidebar({
                 aria-current={current ? 'page' : undefined}
                 onClick={() => onSelect(target)}
               >
-                <span className={styles.label} dir="auto">
-                  {list.title}
+                <span className={styles.label}>
+                  <bdi dir="auto">{list.title}</bdi>
                 </span>
                 {failed ? (
                   <span className={styles.failed}>{t('list.failedBadge')}</span>
@@ -193,27 +195,32 @@ export function Sidebar({
           );
         })}
       </ul>
-      <Button
-        appearance="subtle"
-        icon={<AppIcon name="add" />}
-        onClick={() => onDialog({ kind: 'new' })}
-      >
-        {t('nav.addList')}
-      </Button>
-      <Button
-        appearance="subtle"
-        icon={<AppIcon name="upload" />}
-        onClick={() => onDialog({ kind: 'import' })}
-      >
-        {t('nav.import')}
-      </Button>
-      <Button
-        appearance="subtle"
-        icon={<AppIcon name="download" />}
-        onClick={() => onDialog({ kind: 'export' })}
-      >
-        {t('nav.export')}
-      </Button>
+      <div className={styles.actions}>
+        <Button
+          appearance="subtle"
+          className={styles.action}
+          icon={<AppIcon name="add" />}
+          onClick={() => onDialog({ kind: 'new' })}
+        >
+          {t('nav.addList')}
+        </Button>
+        <Button
+          appearance="subtle"
+          className={styles.action}
+          icon={<AppIcon name="upload" />}
+          onClick={() => onDialog({ kind: 'import' })}
+        >
+          {t('nav.import')}
+        </Button>
+        <Button
+          appearance="subtle"
+          className={styles.action}
+          icon={<AppIcon name="download" />}
+          onClick={() => onDialog({ kind: 'export' })}
+        >
+          {t('nav.export')}
+        </Button>
+      </div>
 
       <div className={styles.spacer} />
 
@@ -247,15 +254,26 @@ export function Sidebar({
             {t('account.reconnect')}
           </Button>
         ) : null}
-        <Button appearance="subtle" onClick={() => void auth.signIn({ selectAccount: true })}>
+        <Button
+          appearance="subtle"
+          className={styles.action}
+          icon={<AppIcon name="person" />}
+          onClick={() => void auth.signIn({ selectAccount: true })}
+        >
           {t('account.switch')}
         </Button>
-        <Button appearance="subtle" onClick={() => void auth.signOut()}>
+        <Button
+          appearance="subtle"
+          className={styles.action}
+          icon={<AppIcon name="signOut" />}
+          onClick={() => void auth.signOut()}
+        >
           {t('account.signOut')}
         </Button>
         <LanguageSelect />
         <Button
           appearance="subtle"
+          className={styles.action}
           icon={<AppIcon name="info" />}
           onClick={() => onDialog({ kind: 'about' })}
         >
