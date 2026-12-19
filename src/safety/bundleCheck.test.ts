@@ -14,15 +14,15 @@ const directories: string[] = [];
 type Files = Record<string, string>;
 
 const ICON_LINKS = [
-  '<link rel="icon" type="image/svg+xml" href="/replace-ms-todo/favicon.svg" />',
-  '<link rel="icon" type="image/x-icon" href="/replace-ms-todo/favicon.ico" />',
-  '<link rel="apple-touch-icon" href="/replace-ms-todo/apple-touch-icon.png" />',
+  '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />',
+  '<link rel="icon" type="image/x-icon" href="/favicon.ico" />',
+  '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
 ].join('');
 
 /** A minimal bundle that satisfies every rule; tests override one file to break one rule. */
 function cleanBundle(): Files {
   return {
-    'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script type="module" src="/replace-ms-todo/assets/index-abc.js"></script></body></html>`,
+    'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script type="module" src="/assets/index-abc.js"></script></body></html>`,
     'redirect.html': `<html><head>${CSP(REDIRECT_CSP_DIRECTIVES)}</head><body></body></html>`,
     'privacy.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body>Privacy</body></html>`,
     'assets/index-abc.js': 'console.log("AltToDo");',
@@ -127,27 +127,35 @@ describe('check-bundle (acceptance 41, spec §2)', () => {
     expect(problemsWith({}, ['privacy.html'])).toEqual(['missing privacy.html']);
   });
 
-  it('requires assets to be served from the GitHub Pages base path', () => {
+  it('requires assets to be served from the site root', () => {
     expect(
       problemsWith({
-        'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script src="/assets/index.js"></script></body></html>`,
+        'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script src="./assets/index.js"></script></body></html>`,
       }),
-    ).toEqual(['index.html: assets are not served from /replace-ms-todo/']);
+    ).toEqual(['index.html: assets are not served from /']);
   });
 
-  it('requires the icon files and base-aware icon links on the pages that show the logo', () => {
+  it('rejects pages that still point at the old github.io project path', () => {
+    expect(
+      problemsWith({
+        'index.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}${ICON_LINKS}</head><body><script src="/assets/a.js"></script><script src="/replace-ms-todo/assets/index.js"></script></body></html>`,
+      }),
+    ).toEqual(['index.html: still references the old project path /replace-ms-todo/']);
+  });
+
+  it('requires the icon files and root-relative icon links on the pages that show the logo', () => {
     expect(problemsWith({}, ['favicon.ico', 'apple-touch-icon.png'])).toEqual([
       'missing icon file favicon.ico',
       'missing icon file apple-touch-icon.png',
     ]);
     expect(
       problemsWith({
-        'privacy.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}<link rel="icon" href="/favicon.svg" /></head></html>`,
+        'privacy.html': `<html><head>${CSP(APP_CSP_DIRECTIVES)}<link rel="icon" href="favicon.svg" /></head></html>`,
       }),
     ).toEqual([
-      'privacy.html: missing icon link /replace-ms-todo/favicon.svg',
-      'privacy.html: missing icon link /replace-ms-todo/favicon.ico',
-      'privacy.html: missing icon link /replace-ms-todo/apple-touch-icon.png',
+      'privacy.html: missing icon link /favicon.svg',
+      'privacy.html: missing icon link /favicon.ico',
+      'privacy.html: missing icon link /apple-touch-icon.png',
     ]);
   });
 });

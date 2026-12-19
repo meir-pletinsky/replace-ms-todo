@@ -2,7 +2,7 @@
 
 A calm, [Microsoft To Do](https://todo.microsoft.com/)-inspired task manager that works **directly on your Google Tasks**. It is a static single-page app: there is no backend, no database and no app account. Your tasks stay in your Google account and the app stores nothing.
 
-- Live site: <https://meir-pletinsky.github.io/replace-ms-todo/>
+- Live site: <https://alttodo.app/> (the old `https://meir-pletinsky.github.io/replace-ms-todo/` address now redirects there)
 - Specification (single source of truth): [`docs/SPEC.md`](docs/SPEC.md)
 - Owner checklist for the live OAuth set-up and verification: [`docs/PHASE5-LIVE-VERIFICATION.md`](docs/PHASE5-LIVE-VERIFICATION.md)
 
@@ -73,7 +73,7 @@ For local development copy `.env.example` to `.env.local` and fill the values in
 | `npm test`              | Vitest unit, integration and component tests                                                                                           |
 | `npm run test:coverage` | Same with coverage and the thresholds (≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall) |
 | `npm run e2e`           | Playwright smoke suite against a fake-mode build served by `vite preview`                                                              |
-| `npm run build`         | Type-check and production build into `dist/` (base path `/replace-ms-todo/`)                                                           |
+| `npm run build`         | Type-check and production build into `dist/` (base path `/`)                                                                           |
 | `npm run check:bundle`  | Verifies `dist/`: CSP present, only allowed scopes and hosts, no fake backend, no secrets, correct base, icons linked                  |
 | `npm run icons`         | Regenerates `public/favicon.ico` and `public/apple-touch-icon.png` from the SVG artwork (needs Playwright's Chromium)                  |
 | `npm run verify`        | typecheck, lint, format check, coverage tests, build and bundle check                                                                  |
@@ -114,19 +114,19 @@ The acceptance test numbers from spec §11 map to these suites; live checks that
 
 ## Deployment (GitHub Pages)
 
-The site is published at <https://meir-pletinsky.github.io/replace-ms-todo/> by [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The repository's Pages source is **GitHub Actions**.
+The site is published at <https://alttodo.app/> by [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The repository's Pages source is **GitHub Actions** and its custom domain is `alttodo.app` (set in the repository's Pages settings; DNS is managed outside this repository). Because the deployment is an Actions artifact, no `CNAME` file is needed or committed, and a deploy does not reset the custom domain. The former project URL `https://meir-pletinsky.github.io/replace-ms-todo/` redirects to the custom domain.
 
 On every push to `main` (and every manual run of the workflow on `main`) it runs: type-check, lint, format check, tests with coverage gates, the production build, the bundle checks and the Playwright smoke suite; if all pass it deploys the `dist/` output to Pages. Pull requests run the same checks without deploying.
 
 - The build works **without** client IDs; the sign-in screen then shows a clear "not configured" message.
 - `VITE_GOOGLE_CLIENT_ID` and `VITE_MS_CLIENT_ID` are read from the repository's Actions **variables** (Settings → Secrets and variables → Actions → Variables) at build time. After changing them, run the workflow again (Actions → "CI and deploy" → Run workflow on `main`) to rebuild and redeploy.
-- Vite uses the base path `/replace-ms-todo/`. There is no client-side routing and no `404.html`.
+- Vite uses the base path `/` (the site is served from the root of its own domain; the dev server and `vite preview` use the same base). Redirect and privacy URLs are derived from `window.location.origin` and `import.meta.env.BASE_URL`, never hard-coded. There is no client-side routing and no `404.html`.
 - GitHub Pages cannot set response headers, so the Content-Security-Policy is delivered with a `<meta http-equiv>` tag. `style-src` includes `'unsafe-inline'` because Fluent UI's CSS-in-JS injects styles at runtime (an accepted, documented trade-off); scripts never allow inline code.
 - `redirect.html` (the Microsoft sign-in redirect page) and `privacy.html` are part of the build output.
 
 ## Privacy
 
-The app has no server and sends task data only to Google Tasks (and, during the optional import, reads from Microsoft Graph). See [`privacy.html`](privacy.html) (published at `/replace-ms-todo/privacy.html`).
+The app has no server and sends task data only to Google Tasks (and, during the optional import, reads from Microsoft Graph). See [`privacy.html`](privacy.html) (published at `/privacy.html`).
 
 ## License
 

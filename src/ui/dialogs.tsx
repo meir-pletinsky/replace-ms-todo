@@ -153,7 +153,7 @@ const UNSUPPORTED: readonly MessageKey[] = [
 ];
 
 export function privacyUrl(): string {
-  return new URL('privacy.html', document.baseURI).href;
+  return new URL(`${import.meta.env.BASE_URL}privacy.html`, window.location.origin).href;
 }
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

@@ -17,7 +17,7 @@ Features unable to meet the constraint are explicitly **unsupported**, not simul
 | Google identity | Request `https://www.googleapis.com/auth/tasks` **plus** non-sensitive `openid email profile`, to show the account and detect account switches reliably (§2). |
 | UI library | **Fluent UI React v9** (`@fluentui/react-components`). |
 | UI languages | **English, Hebrew, Russian** (RTL-aware). |
-| Hosting | **GitHub Pages** project site `https://meir-pletinsky.github.io/replace-ms-todo/`, deployed by GitHub Actions. |
+| Hosting | **GitHub Pages**, deployed by GitHub Actions, served from the root of the custom domain **`https://alttodo.app/`** (changed 19 December 2026 from the project site `https://meir-pletinsky.github.io/replace-ms-todo/`, which now redirects to the custom domain). |
 | Git workflow | Commit directly to `main`. |
 | Delivery order | Implement and **unit-test everything first** against fakes; configure real Google/Microsoft OAuth afterwards and run the live verification checklist (§12, Phase 5). |
 | Defaults assumed (no override requested) | Completing a parent does **not** cascade to subtasks; assigned tasks are not shown (`showAssigned=false`); imported lists get a new Google list, name collisions suffixed `(imported)`; Microsoft "Flagged emails" list is skipped unless ticked in the import preview. |
@@ -50,7 +50,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 
 1. Create/select a Google Cloud project; enable Google Tasks API.
 2. Configure the OAuth consent screen (app name AltToDo) in **Testing** mode with the owner as a test user. `…/auth/tasks` is a **sensitive scope**: an unverified app shows a warning screen and is limited to 100 test users. Public availability requires Google verification and a published privacy policy (may be hosted on the Pages site).
-3. Create a **Web application** OAuth client ID. Authorised JavaScript origins: `https://meir-pletinsky.github.io` (**origin only, no path**) and `http://localhost:5173` for development.
+3. Create a **Web application** OAuth client ID. Authorised JavaScript origins: `https://alttodo.app` (**origin only, no path**) and `http://localhost:5173` for development.
 4. Load GIS (`https://accounts.google.com/gsi/client`); initialise the token client with scopes `https://www.googleapis.com/auth/tasks openid email profile`.
 5. Obtain the access token after a user gesture; call the Tasks API with `Authorization: Bearer <token>`; read identity from `https://www.googleapis.com/oauth2/v3/userinfo`.
 6. Handle consent denial, popup blocked/closed (`error_callback`), expiry, account switching and revocation (`google.accounts.oauth2.revoke` on sign-out).
@@ -65,7 +65,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 
 ### Hosting on GitHub Pages
 
-- Vite `base: '/replace-ms-todo/'`; all asset URLs relative to the base.
+- Vite `base: '/'`: the site is served from the root of its own custom domain (`alttodo.app`). Page URLs that must be absolute (the MSAL redirect URI, the privacy link) are derived from `window.location.origin` and `import.meta.env.BASE_URL`, never hard-coded.
 - No URL routing: view selection is in-memory state (Pages has no SPA fallback and UI state is not persisted). A `404.html` is not required.
 - GitHub Pages cannot set response headers, so the Content-Security-Policy is delivered with a `<meta http-equiv>` tag (no `frame-ancestors`; `Cross-Origin-Opener-Policy` cannot be set and is not needed for the GIS popup). Policy intent: `script-src 'self' https://accounts.google.com/gsi/client` (never `'unsafe-inline'` for scripts); `connect-src 'self' https://tasks.googleapis.com https://www.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com`; `frame-src https://accounts.google.com`; `img-src 'self' data: https://*.googleusercontent.com`; `style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style` (Fluent UI's CSS-in-JS needs inline styles; this trade-off is accepted and documented).
 - Deploy with a GitHub Actions workflow (build, test, then Pages deploy on push to `main`). Pages source is "GitHub Actions". The Microsoft redirect page `redirect.html` is part of the build output.
@@ -325,7 +325,7 @@ Content-Type: application/json
 ### 9.2 Microsoft To Do import (read-only, via Microsoft Graph)
 
 **Authentication**
-- `@azure/msal-browser` auth-code + PKCE in a **popup**, authority `https://login.microsoftonline.com/consumers` (personal accounts), delegated scope **`Tasks.Read` only**. Entra app registration: platform *Single-page application*, redirect URIs `https://meir-pletinsky.github.io/replace-ms-todo/redirect.html` and `http://localhost:5173/redirect.html`, supported account type *Personal Microsoft accounts only*.
+- `@azure/msal-browser` auth-code + PKCE in a **popup**, authority `https://login.microsoftonline.com/consumers` (personal accounts), delegated scope **`Tasks.Read` only**. Entra app registration: platform *Single-page application*, redirect URIs `https://alttodo.app/redirect.html` and `http://localhost:5173/redirect.html`, supported account type *Personal Microsoft accounts only*.
 - MSAL cache must be **in-memory only** (no `localStorage`/`sessionStorage`); if the chosen MSAL version cannot guarantee that, implement a minimal PKCE flow instead. Tokens are discarded when the wizard finishes, is cancelled, or the page unloads.
 - Microsoft hosts (`login.microsoftonline.com`, `login.live.com` in the popup, `graph.microsoft.com`) may be contacted **only while the Import wizard is open and after the user starts Microsoft sign-in**. Nothing is ever written to Microsoft.
 
@@ -422,7 +422,7 @@ Content-Type: application/json
 
 39. `en`/`he`/`ru` catalogues are complete; Hebrew renders `dir="rtl"`; Russian plurals correct; titles use `dir="auto"`.
 40. vitest-axe reports no violations on the main views; every drag action has a keyboard alternative.
-41. The Pages build uses base `/replace-ms-todo/`, ships a CSP meta tag and `redirect.html`, contains no secrets or fake backend.
+41. The Pages build uses base `/` (custom domain root), ships a CSP meta tag and `redirect.html`, contains no secrets or fake backend, and no page references the former project path `/replace-ms-todo/`.
 
 ### Negative scope checks (required)
 
@@ -551,7 +551,15 @@ Decisions and interpretations recorded while implementing Phases 0–4 (18 Decem
 
 - 2026-12-18 — jsdom tests use a small shim that removes the `aria-hidden` Fluent's tabster puts on open dialogs, because jsdom's accessibility tree differs from a real browser; the Playwright suite asserts the real behaviour in Chromium.
 - 2026-12-18 — The bundle checker only flags a `client_secret` that is assigned a quoted value; MSAL's parameter-name constant `client_secret` is a known false positive of a plain substring check.
-- 2026-12-18 — `vite preview` and `vite build` both use the Pages base `/replace-ms-todo/`; the dev server uses `/`. `style-src` keeps `'unsafe-inline'` (Fluent UI, §2). The CI workflow runs on Node 24; local development also works on Node 26.
+- 2026-12-18 — `vite preview` and `vite build` both use the Pages base `/replace-ms-todo/`; the dev server uses `/`. `style-src` keeps `'unsafe-inline'` (Fluent UI, §2). The CI workflow runs on Node 24; local development also works on Node 26. _(Superseded on 2026-12-19: see "Custom domain" below; every build now uses `/`.)_
 - 2026-12-18 — A manual workflow run on `main` also deploys, so the owner can rebuild with newly set repository variables without a commit.
 - 2026-12-18 — `docs/SPEC.md` and `docs/archive/` are excluded from Prettier so the spec text stays byte-for-byte as agreed.
 - 2026-12-19 — Icons follow the AltToDo logo (`branding/alttodo-logo.svg`). `public/favicon.svg` is a simplified small-size variant of it (same colours, larger star, bolder check) because the full logo is muddy at 16–32 px; `public/favicon.ico` (16, 32 and 48 px) and the full-bleed 180 px `public/apple-touch-icon.png` are generated by `npm run icons` (`scripts/generate-icons.mjs`, Playwright's Chromium) and committed. `index.html` and `privacy.html` link them with root-relative hrefs, so Vite adds the `base` (`/replace-ms-todo/` now, `/` after a move to a domain root). A decorative inline-SVG `LogoMark` shows the logo on the sign-in card and the sidebar header (no image request, so no CSP change). `redirect.html` is a technical page with no brand mark and no `img-src`, so it has no icon. The bundle checker now requires the three icon files and their base-prefixed links on `index.html` and `privacy.html`.
+
+### Custom domain (2026-12-19)
+
+- 2026-12-19 — The owner set the Pages custom domain `alttodo.app` (DNS outside this repository; HTTPS certificate issued by GitHub after the switch). The former project URL `https://meir-pletinsky.github.io/replace-ms-todo/` now answers with a 301 to the custom domain, so the site is served from the **root** and the build no longer has a path prefix. Consequences, all of which supersede earlier text in this spec:
+  - Vite `base` is `/` for build, preview and dev (§2 "Hosting on GitHub Pages", acceptance test 41). `scripts/check-bundle.mjs` now rejects `./assets/…` and any built page that still contains `/replace-ms-todo/`.
+  - Authorised Google origin: `https://alttodo.app` (§2); Entra SPA redirect URI: `https://alttodo.app/redirect.html` (§9.2). The MSAL redirect URI is derived from `window.location.origin` + `import.meta.env.BASE_URL` + `redirect.html`, and the privacy link in _About and limitations_ the same way, so a future change of host or base needs no code change.
+  - The CSP needs no `github.io` host; no `CNAME` file is committed because the deployment is an Actions artifact (a deploy does not change the custom-domain setting in the repository's Pages configuration).
+  - Google only accepts a non-`localhost` origin over HTTPS, so live sign-in on the deployed site needs the certificate and **Enforce HTTPS** (Phase 5 checklist, section 1 and 3).

@@ -97,7 +97,7 @@ describe('lists', () => {
     expect(within(dialog).getByText(/My Day/)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Read the privacy notice' })).toHaveAttribute(
       'href',
-      expect.stringContaining('privacy.html'),
+      `${window.location.origin}/privacy.html`,
     );
     await harness.user.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

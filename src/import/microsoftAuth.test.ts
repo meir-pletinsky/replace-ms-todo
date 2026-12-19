@@ -68,17 +68,29 @@ describe('MsalMicrosoftAuth', () => {
       auth: {
         clientId: 'client-1',
         authority: 'https://login.microsoftonline.com/consumers',
-        redirectUri: new URL('redirect.html', document.baseURI).href,
+        redirectUri: `${window.location.origin}/redirect.html`,
       },
       cache: { cacheLocation: 'memoryStorage' },
     });
     expect(msal.state.requests[0]).toMatchObject({
       scopes: ['Tasks.Read'],
       prompt: 'select_account',
-      redirectUri: new URL('redirect.html', document.baseURI).href,
+      redirectUri: `${window.location.origin}/redirect.html`,
     });
     expect(s.getAccessToken()).toBe('ms-token');
     expect(getStorageWrites()).toEqual([]);
+  });
+
+  it('derives the redirect URI from the page origin and the Vite base, never from a hard-coded host', async () => {
+    vi.stubEnv('BASE_URL', '/sub/');
+    try {
+      await session().signIn();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(msal.state.requests[0]).toMatchObject({
+      redirectUri: `${window.location.origin}/sub/redirect.html`,
+    });
   });
 
   it('reuses one application instance for a second sign-in', async () => {

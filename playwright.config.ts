@@ -9,13 +9,13 @@ export default defineConfig({
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['github'], ['list']] : 'list',
   use: {
-    baseURL: `http://localhost:${PORT}/replace-ms-todo/`,
+    baseURL: `http://localhost:${PORT}/`,
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: `npm run build:fake && npx vite preview --outDir dist-fake --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/replace-ms-todo/`,
+    url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env['CI'],
     timeout: 180_000,
   },

@@ -9,7 +9,8 @@ import {
   serializeCsp,
 } from './tools/csp.ts';
 
-const PAGES_BASE = '/replace-ms-todo/';
+/** Hosting: the site is served from the root of its own domain (alttodo.app), so the base is `/`. */
+const BASE = '/';
 
 /** Injects the CSP <meta> tag into built HTML pages (the dev server needs inline HMR scripts). */
 function cspMetaPlugin(): Plugin {
@@ -33,7 +34,7 @@ function cspMetaPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ command, mode, isPreview }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const fakeRequested =
     env['VITE_FAKE_BACKEND'] === '1' || process.env['VITE_FAKE_BACKEND'] === '1';
@@ -44,7 +45,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const fakeBackend = !isProductionMode && (mode === 'fake' || fakeRequested);
 
   return {
-    base: command === 'build' || isPreview ? PAGES_BASE : '/',
+    base: BASE,
     plugins: [react(), cspMetaPlugin()],
     define: {
       __FAKE_BACKEND__: JSON.stringify(fakeBackend),

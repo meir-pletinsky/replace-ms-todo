@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Static checks on the production bundle (spec §2 and §11): no fake backend, no secrets,
-// no forbidden Google scopes/hosts, CSP present, correct GitHub Pages base path.
+// no forbidden Google scopes/hosts, CSP present, assets and icons served from the site root.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FAKE_BACKEND_SENTINEL = 'ALTTODO_FAKE_BACKEND_SENTINEL_7f3a';
-const BASE_PATH = '/replace-ms-todo/';
+const BASE_PATH = '/';
+const OLD_PROJECT_PATH = '/replace-ms-todo/';
 const PAGES = ['index.html', 'redirect.html', 'privacy.html'];
-// Pages that show a brand mark must link every icon under the Pages base path (spec §9.1 / icon notes).
+// Pages that show a brand mark must link every icon from the site root (spec §9.1 / icon notes).
 const ICON_PAGES = ['index.html', 'privacy.html'];
 const ICON_FILES = ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'];
 
@@ -54,8 +55,11 @@ export function checkBundle(distDir) {
     if (!/<meta http-equiv="Content-Security-Policy" content="default-src 'none'/.test(html)) {
       problems.push(`${page}: missing or weak Content-Security-Policy meta tag`);
     }
-    if (page === 'index.html' && !html.includes(`${BASE_PATH}assets/`)) {
+    if (page === 'index.html' && !html.includes(`"${BASE_PATH}assets/`)) {
       problems.push(`index.html: assets are not served from ${BASE_PATH}`);
+    }
+    if (html.includes(OLD_PROJECT_PATH)) {
+      problems.push(`${page}: still references the old project path ${OLD_PROJECT_PATH}`);
     }
     if (ICON_PAGES.includes(page)) {
       for (const icon of ICON_FILES) {

@@ -102,13 +102,10 @@ describe('HTML pages', () => {
 });
 
 describe('Vite build configuration (acceptance 41)', () => {
-  it('builds for the GitHub Pages base path and serves locally from the root', () => {
-    expect(resolveConfig('build', 'production').base).toBe('/replace-ms-todo/');
+  it('builds, serves and previews from the site root of the custom domain', () => {
+    expect(resolveConfig('build', 'production').base).toBe('/');
     expect(resolveConfig('serve', 'development').base).toBe('/');
-  });
-
-  it('previews a build under the same base path it was built for', () => {
-    expect(resolveConfig('serve', 'fake', true).base).toBe('/replace-ms-todo/');
+    expect(resolveConfig('serve', 'fake', true).base).toBe('/');
   });
 
   it('never defines the fake backend in a production build', () => {

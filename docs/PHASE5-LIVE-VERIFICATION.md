@@ -29,7 +29,7 @@ Console: <https://console.cloud.google.com/>. Google renames menus from time to 
 1. **Create a project.** Project picker → **New project** → name `alttodo` (any name works) → **Create**, then select it.
 2. **Enable the API.** **APIs & Services → Library** → search **Google Tasks API** → **Enable**.
 3. **Configure the consent screen** (**Google Auth Platform**, formerly _APIs & Services → OAuth consent screen_):
-   1. **Get started** / **Branding**: App name `AltToDo`, your email as _User support email_ and _Developer contact_. Optionally upload the logo `branding/alttodo-logo-120.png` (square PNG, 120×120, well under Google's 1 MB limit; `branding/alttodo-logo-1024.png` and the editable `branding/alttodo-logo.svg` are also provided). Leave the app domain and authorised domains empty for Testing mode.
+   1. **Get started** / **Branding**: App name `AltToDo`, your email as _User support email_ and _Developer contact_. Optionally upload the logo `branding/alttodo-logo-120.png` (square PNG, 120×120, well under Google's 1 MB limit; `branding/alttodo-logo-1024.png` and the editable `branding/alttodo-logo.svg` are also provided). In Testing mode the app domain and authorised domains may stay empty; if you want to fill them in, use _Application home page_ `https://alttodo.app`, _Application privacy policy link_ `https://alttodo.app/privacy.html` and authorised domain `alttodo.app` (Google only requires domain verification when you later publish or submit for verification).
    2. **Audience**: choose **External**. Make sure **Publishing status = Testing** (do **not** click _Publish app_).
    3. **Audience → Test users → Add users**: add every Google account you will sign in with (up to 100). Accounts not listed here get "Access blocked: AltToDo has not completed the Google verification process".
    4. **Data access → Add or remove scopes**: select exactly these four, then **Update** and **Save**:
@@ -41,8 +41,11 @@ Console: <https://console.cloud.google.com/>. Google renames menus from time to 
 4. **Create the OAuth client** (**Clients → Create client**, formerly _Credentials → Create credentials → OAuth client ID_):
    1. **Application type: Web application**, name `AltToDo web`.
    2. **Authorised JavaScript origins** (origin only: scheme + host [+ port], **no path and no trailing slash**):
-      - `https://meir-pletinsky.github.io`
+      - `https://alttodo.app`
       - `http://localhost:5173`
+
+      The site is served from the root of the custom domain `alttodo.app`. Google accepts non-`localhost` origins only over HTTPS, so sign-in on the deployed site works once GitHub has issued the certificate and **Enforce HTTPS** is on (Repository → Settings → Pages). The former origin `https://meir-pletinsky.github.io` now redirects to `https://alttodo.app/` and cannot be used for sign-in; remove it from this list.
+
    3. **Authorised redirect URIs**: leave empty (the token popup flow does not use them).
    4. **Create**, then copy the **Client ID** (`…apps.googleusercontent.com`). Ignore or close any client secret shown; do not download or store it.
 5. Allow a few minutes (occasionally up to a few hours) for origin changes to take effect.
@@ -54,9 +57,9 @@ Console: <https://entra.microsoft.com/> → **Entra ID → App registrations** (
 1. **New registration**:
    - Name: `AltToDo`
    - **Supported account types: Personal Microsoft accounts only**
-   - Redirect URI: platform **Single-page application (SPA)**, value `https://meir-pletinsky.github.io/replace-ms-todo/redirect.html`
+   - Redirect URI: platform **Single-page application (SPA)**, value `https://alttodo.app/redirect.html`
    - **Register**.
-2. **Authentication** → under the _Single-page application_ platform **Add URI** `http://localhost:5173/redirect.html` → **Save**. Check that:
+2. **Authentication** → under the _Single-page application_ platform **Add URI** `http://localhost:5173/redirect.html` → **Save**. (If the registration already lists the old `https://meir-pletinsky.github.io/replace-ms-todo/redirect.html`, remove it: that address now redirects to the custom domain and is no longer used.) Check that:
    - both URIs are listed under **Single-page application**, not under _Web_ (a _Web_ registration makes the token redemption fail with `AADSTS9002326`);
    - implicit grant/hybrid flow checkboxes are **off**;
    - **Certificates & secrets** has no secrets.
@@ -86,11 +89,11 @@ Use repository **variables**, not secrets (the values are public and end up in t
    gh variable set VITE_MS_CLIENT_ID     --repo meir-pletinsky/replace-ms-todo --body "<microsoft client id>"
    ```
 2. Rebuild and redeploy: **Actions → "CI and deploy" → Run workflow** on `main` (or `gh workflow run ci.yml --repo meir-pletinsky/replace-ms-todo --ref main`). A manual run on `main` deploys; wait for the **Deploy to GitHub Pages** job to finish.
-3. Open <https://meir-pletinsky.github.io/replace-ms-todo/> in a private window. The "Sign-in is not configured for this deployment yet" message must be gone.
+3. Open <https://alttodo.app/> in a private window. The "Sign-in is not configured for this deployment yet" message must be gone. (The old address <https://meir-pletinsky.github.io/replace-ms-todo/> now redirects here.) A deploy does not change the custom domain, which is a repository Pages setting, and the workflow needs no `CNAME` file.
 
 ## 4. First sign-in
 
-Do this once locally at `http://localhost:5173/` (the dev server serves the app at the root; only the production build uses the `/replace-ms-todo/` base) and once on the deployed site.
+Do this once locally at `http://localhost:5173/` (the dev server serves the app at the root, like the production site) and once on the deployed site.
 
 - [ ] Click **Sign in with Google**. The popup opens from the click, shows the "Google hasn't verified this app" screen (expected in Testing mode), lists Tasks access plus basic profile, and after consent the app shows your lists and the account chip (name/email/avatar).
 - [ ] Browser DevTools → **Application**: **Local storage, Session storage, IndexedDB, Cookies and Cache storage for the app's own origin are empty** (cookies set by `accounts.google.com` belong to Google's origin and are fine). Repeat after signing in, after a mutation and after signing out.
@@ -230,19 +233,19 @@ Out of scope for Phase 5: Google's OAuth verification (needed to remove the "unv
 
 ## Troubleshooting
 
-| Symptom                                                              | Likely cause and fix                                                                                                                                                                            |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployed site still says sign-in is not configured                   | The repository variable name is misspelled, or the workflow was not re-run on `main` after setting it. Variables are baked in at build time.                                                    |
-| Google: `Error 400: origin_mismatch`                                 | The page origin is not in **Authorised JavaScript origins** (check scheme, host and port; no path; no trailing slash), the dev server is on another port, or the change has not propagated yet. |
-| Google: "Access blocked: AltToDo has not completed the verification" | Your account is not listed under **Audience → Test users**.                                                                                                                                     |
-| Google popup closes immediately / "popup blocked" message in the app | Sign-in must start from a click. Allow popups for the site and retry.                                                                                                                           |
-| Google: `invalid_request` mentioning scopes                          | The consent screen's **Data access** list is missing the Tasks scope or `openid`/userinfo scopes (§1.3.4).                                                                                      |
-| Microsoft: `AADSTS50011` (redirect URI mismatch)                     | The redirect URI is not registered exactly (scheme, host, path `/replace-ms-todo/redirect.html` on Pages, `/redirect.html` on localhost) under **Single-page application**.                     |
-| Microsoft: `AADSTS9002326` (cross-origin token redemption)           | The redirect URI is registered under the **Web** platform; move it to **Single-page application**.                                                                                              |
-| Microsoft: `AADSTS700016` / `unauthorized_client`                    | Wrong `VITE_MS_CLIENT_ID`, or the registration is not _Personal Microsoft accounts only_.                                                                                                       |
-| Microsoft: sign-in works but the import reads nothing                | `Tasks.Read` permission missing, or the account has no To Do lists (check <https://to-do.live.com/>).                                                                                           |
-| Microsoft import: one list is not imported                           | See "A Microsoft To Do list was not imported" below.                                                                                                                                            |
-| Console shows `Refused to connect/load … Content Security Policy`    | A request goes to a host that the CSP does not allow. This is a bug in the app or an unexpected host: report the blocked URL.                                                                   |
+| Symptom                                                              | Likely cause and fix                                                                                                                                                                                                         |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployed site still says sign-in is not configured                   | The repository variable name is misspelled, or the workflow was not re-run on `main` after setting it. Variables are baked in at build time.                                                                                 |
+| Google: `Error 400: origin_mismatch`                                 | The page origin is not in **Authorised JavaScript origins** (check scheme, host and port; no path; no trailing slash), the dev server is on another port, or the change has not propagated yet.                              |
+| Google: "Access blocked: AltToDo has not completed the verification" | Your account is not listed under **Audience → Test users**.                                                                                                                                                                  |
+| Google popup closes immediately / "popup blocked" message in the app | Sign-in must start from a click. Allow popups for the site and retry.                                                                                                                                                        |
+| Google: `invalid_request` mentioning scopes                          | The consent screen's **Data access** list is missing the Tasks scope or `openid`/userinfo scopes (§1.3.4).                                                                                                                   |
+| Microsoft: `AADSTS50011` (redirect URI mismatch)                     | The redirect URI is not registered exactly (scheme, host, path `/redirect.html`: `https://alttodo.app/redirect.html` on the deployed site, `http://localhost:5173/redirect.html` locally) under **Single-page application**. |
+| Microsoft: `AADSTS9002326` (cross-origin token redemption)           | The redirect URI is registered under the **Web** platform; move it to **Single-page application**.                                                                                                                           |
+| Microsoft: `AADSTS700016` / `unauthorized_client`                    | Wrong `VITE_MS_CLIENT_ID`, or the registration is not _Personal Microsoft accounts only_.                                                                                                                                    |
+| Microsoft: sign-in works but the import reads nothing                | `Tasks.Read` permission missing, or the account has no To Do lists (check <https://to-do.live.com/>).                                                                                                                        |
+| Microsoft import: one list is not imported                           | See "A Microsoft To Do list was not imported" below.                                                                                                                                                                         |
+| Console shows `Refused to connect/load … Content Security Policy`    | A request goes to a host that the CSP does not allow. This is a bug in the app or an unexpected host: report the blocked URL.                                                                                                |
 
 ### A Microsoft To Do list was not imported
 

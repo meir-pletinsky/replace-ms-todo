@@ -44,7 +44,7 @@ test('shows a sign-in screen first and no tasks until signed in', async ({ page 
   await expect(page.getByText('Buy groceries')).toHaveCount(0);
 });
 
-test('serves the logo icons from the base path with the right content types', async ({ page }) => {
+test('serves the logo icons from the site root with the right content types', async ({ page }) => {
   const expected: Record<string, RegExp> = {
     '.svg': /^image\/svg\+xml/,
     '.ico': /^image\/(x-icon|vnd\.microsoft\.icon)/,
@@ -56,9 +56,9 @@ test('serves the logo icons from the base path with the right content types', as
       .locator('head link[rel="icon"], head link[rel="apple-touch-icon"]')
       .evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href));
     expect(hrefs.map((href) => new URL(href).pathname)).toEqual([
-      '/replace-ms-todo/favicon.svg',
-      '/replace-ms-todo/favicon.ico',
-      '/replace-ms-todo/apple-touch-icon.png',
+      '/favicon.svg',
+      '/favicon.ico',
+      '/apple-touch-icon.png',
     ]);
     for (const href of hrefs) {
       const response = await page.request.get(href);

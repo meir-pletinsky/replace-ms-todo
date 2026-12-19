@@ -98,7 +98,10 @@ class MsalSession implements MicrosoftAuthSession {
       throw new MicrosoftAuthError('load_failed');
     }
     try {
-      const redirectUri = new URL('redirect.html', document.baseURI).href;
+      const redirectUri = new URL(
+        `${import.meta.env.BASE_URL}redirect.html`,
+        window.location.origin,
+      ).href;
       this.app ??= new msal.PublicClientApplication({
         auth: { clientId: this.clientId, authority: MICROSOFT_AUTHORITY, redirectUri },
         cache: { cacheLocation: 'memoryStorage' },
