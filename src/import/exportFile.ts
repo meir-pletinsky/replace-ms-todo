@@ -1,11 +1,12 @@
 import { deadlineToYmd, ymdFromDue } from '../domain/dates';
+import { MAX_LIST_NAME_LENGTH, decodeListTitle, sanitizeListName } from '../domain/listMarker';
 import { buildTaskTree } from '../domain/tree';
 import { decodeTitle, normalizeUserText, truncateAtCodePoint, STAR } from '../domain/title';
 import {
   MAX_NOTES_LENGTH,
   MAX_SUBTASKS_PER_TASK,
   MAX_TITLE_LENGTH,
-  type TaskList,
+  type ListView,
   type TaskRecord,
 } from '../domain/types';
 import { toCsv } from './csv';
@@ -35,7 +36,15 @@ export interface ExportedTask {
 
 export interface ExportedList {
   id: string;
+  /** The list name as the app shows it, without the hidden "imported" marker. */
   title: string;
+  /**
+   * Whether the Google list carries the hidden imported-from-Microsoft title marker (see
+   * `domain/listMarker`). Added after the first release of format v1: files without it are read as
+   * `false`, and a title that still starts with the marker is read as imported, so the marker
+   * survives export and re-import either way.
+   */
+  importedFromMicrosoft: boolean;
   tasks: ExportedTask[];
 }
 
@@ -47,7 +56,7 @@ export interface ExportFile {
 }
 
 export function buildExport(
-  data: { lists: readonly TaskList[]; tasks: readonly TaskRecord[] },
+  data: { lists: readonly ListView[]; tasks: readonly TaskRecord[] },
   now: Date = new Date(),
 ): ExportFile {
   const lists = data.lists.map((list): ExportedList => {
@@ -70,7 +79,12 @@ export function buildExport(
       });
     };
     visit(buildTaskTree(tasks), null);
-    return { id: list.id, title: list.title, tasks: exported };
+    return {
+      id: list.id,
+      title: list.title,
+      importedFromMicrosoft: list.imported,
+      tasks: exported,
+    };
   });
   return { format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now.toISOString(), lists };
 }
@@ -183,22 +197,25 @@ export function parseExportFile(text: string): ImportPlan {
   const lists = rawLists.map((rawList: unknown, listIndex): PlannedList => {
     const where = `lists[${listIndex}]`;
     if (!isObject(rawList)) throw new ImportFileError('invalid', where);
-    const { id, title, tasks: rawTasks } = rawList;
+    const { id, title, importedFromMicrosoft: importedFlag, tasks: rawTasks } = rawList;
     if (!Array.isArray(rawTasks)) throw new ImportFileError('invalid', `${where}.tasks`);
     total += rawTasks.length;
     if (total > MAX_IMPORT_TASKS) throw new ImportFileError('too_many');
     const sourceId = typeof id === 'string' && id !== '' ? id : `list-${listIndex}`;
-    let name = typeof title === 'string' ? normalizeUserText(title) : '';
+    const decoded = decodeListTitle(typeof title === 'string' ? title : '');
+    let name = sanitizeListName(decoded.name);
     if (name === '') {
       name = UNTITLED;
       report.push({ kind: 'untitled', listId: sourceId, list: name });
     }
-    const limited = truncateAtCodePoint(name, MAX_TITLE_LENGTH);
+    const limited = truncateAtCodePoint(name, MAX_LIST_NAME_LENGTH);
     if (limited.truncated) {
       report.push({ kind: 'truncated_title', listId: sourceId, list: limited.value });
     }
     const tasks = rawTasks.map((raw, index) => readTask(raw, `${where}.tasks[${index}]`, index));
-    return planList(sourceId, limited.value, tasks, report);
+    const planned = planList(sourceId, limited.value, tasks, report);
+    if (importedFlag === true || decoded.imported) planned.imported = true;
+    return planned;
   });
   return { source: 'file', lists, report };
 }

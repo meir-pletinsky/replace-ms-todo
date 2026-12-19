@@ -10,7 +10,7 @@ import { useRef, useState, type DragEvent } from 'react';
 import { compareYmd, deadlineToYmd, ymdFromDue } from '../domain/dates';
 import type { MoveActions } from '../domain/moveRules';
 import { canStarTitle, isImportantTitle } from '../domain/title';
-import type { TaskList, TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 import { useI18n } from '../i18n';
 import type { Actions } from './actions';
 import { AppIcon } from './icons';
@@ -31,7 +31,7 @@ export interface DragBindings {
 export interface TaskRowProps {
   row: RowModel;
   today: string;
-  lists: readonly TaskList[];
+  lists: readonly ListView[];
   selected: boolean;
   reorderable: boolean;
   getMoveActions: () => MoveActions;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskList, TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 import {
   buildExport,
   exportToCsv,
@@ -10,9 +10,9 @@ import {
   type ExportFile,
 } from './exportFile';
 
-const lists: TaskList[] = [
-  { id: 'L1', title: 'Home' },
-  { id: 'L2', title: 'Empty' },
+const lists: ListView[] = [
+  { id: 'L1', title: 'Home', imported: false },
+  { id: 'L2', title: 'Empty', imported: true },
 ];
 const task = (over: Partial<TaskRecord> & { id: string }): TaskRecord => ({
   listId: 'L1',
@@ -87,6 +87,38 @@ describe('parseExportFile', () => {
       ['Child 2', true],
     ]);
     expect(plan.lists[1]!.tasks).toEqual([]);
+  });
+
+  it('round-trips the imported-from-Microsoft flag without ever exporting the marker in a title', () => {
+    const file = buildExport({ lists, tasks });
+    expect(file.lists.map((l) => [l.title, l.importedFromMicrosoft])).toEqual([
+      ['Home', false],
+      ['Empty', true],
+    ]);
+    const plan = parseExportFile(exportToJson(file));
+    expect(plan.lists.map((l) => [l.name, l.imported === true])).toEqual([
+      ['Home', false],
+      ['Empty', true],
+    ]);
+  });
+
+  it('reads files without the flag as unmarked and a title that still carries the marker as imported', () => {
+    const plan = parseExportFile(
+      JSON.stringify({
+        format: 'alttodo-export',
+        version: 1,
+        lists: [
+          { id: 'a', title: 'Old', tasks: [] },
+          { id: 'b', title: '🔄 Marked', tasks: [] },
+          { id: 'c', title: '🔄 🔄 Twice', importedFromMicrosoft: false, tasks: [] },
+        ],
+      }),
+    );
+    expect(plan.lists.map((l) => [l.name, l.imported === true])).toEqual([
+      ['Old', false],
+      ['Marked', true],
+      ['Twice', true],
+    ]);
   });
 
   const wrap = (listTasks: unknown[], extra: Record<string, unknown> = {}) =>
@@ -217,7 +249,7 @@ describe('parseExportFile', () => {
       } satisfies Partial<ExportFile> | object),
     );
     expect(plan.lists[0]).toMatchObject({ sourceId: 'list-0' });
-    expect(plan.lists[0]!.name).toHaveLength(1024);
+    expect(plan.lists[0]!.name).toHaveLength(1021);
     expect(plan.lists[1]).toMatchObject({ sourceId: 'list-1', name: '(untitled)' });
   });
 });

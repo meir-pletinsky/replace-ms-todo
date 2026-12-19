@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { deadlineToYmd, ymdFromDue } from '../domain/dates';
 import { isAssigned, isRepeating } from '../domain/moveRules';
 import { canStarTitle, isImportantTitle, validateNotes } from '../domain/title';
-import { MAX_NOTES_LENGTH, type TaskList, type TaskRecord } from '../domain/types';
+import { MAX_NOTES_LENGTH, type ListView, type TaskRecord } from '../domain/types';
 import { useI18n } from '../i18n';
 import type { Actions } from './actions';
 import { ConfirmDialog } from './dialogs';
@@ -24,7 +24,7 @@ import { displayTitle } from './viewModel';
 export interface DetailsPanelProps {
   task: TaskRecord;
   subtasks: readonly TaskRecord[];
-  lists: readonly TaskList[];
+  lists: readonly ListView[];
   actions: Actions;
   onClose: () => void;
   onSelectSubtask: (task: TaskRecord) => void;

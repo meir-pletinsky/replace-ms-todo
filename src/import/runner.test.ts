@@ -77,6 +77,23 @@ describe('runImport', () => {
     });
   });
 
+  it('marks lists it creates as imported only when the plan says so, and never marks existing lists', async () => {
+    const { repo, fake, list: main } = setup();
+    await runImport(
+      repo,
+      plan({ ...list('From Microsoft', [t('a')]), imported: true }, list('From file', [t('b')]), {
+        ...list('Appended', [t('c')]),
+        imported: true,
+      }),
+      {
+        ...newLists('From Microsoft', 'From file'),
+        Appended: { mode: 'existing', listId: main.id },
+      },
+    );
+    const titles = fake.getListsSnapshot().map((l) => l.title);
+    expect(titles).toEqual([main.title, '🔄 From Microsoft', 'From file']);
+  });
+
   it('inserts strictly one at a time (write concurrency 1)', async () => {
     const { repo, fake } = setup();
     let active = 0;

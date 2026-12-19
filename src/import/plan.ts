@@ -1,6 +1,7 @@
 import { ymdFromDue } from '../domain/dates';
+import { MAX_LIST_NAME_LENGTH } from '../domain/listMarker';
 import { encodeTitle, truncateAtCodePoint } from '../domain/title';
-import { MAX_TITLE_LENGTH, type TaskList, type TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 import type { ReportEntry } from './report';
 
 /** A task ready to be created; `text` never includes the star prefix. */
@@ -22,6 +23,8 @@ export interface PlannedList {
   tasks: PlannedTask[];
   /** Lists such as Microsoft's "Flagged email" are left unticked until the user opts in. */
   skipByDefault?: boolean;
+  /** A new Google list created for this one carries the "imported from Microsoft" marker. */
+  imported?: boolean;
 }
 
 export interface ImportPlan {
@@ -52,14 +55,14 @@ export function countPlan(plan: ImportPlan): { lists: number; tasks: number } {
   return { lists: plan.lists.length, tasks };
 }
 
-const norm = (value: string): string => value.trim().toLocaleLowerCase();
+const norm = (value: string): string => value.normalize('NFKC').trim().toLocaleLowerCase();
 
 /** A name that collides with an existing or already planned list gets the "(imported)" suffix. */
 export function uniqueListName(name: string, taken: Iterable<string>): string {
   const used = new Set([...taken].map(norm));
-  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_TITLE_LENGTH).value;
+  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_LIST_NAME_LENGTH).value;
   if (!used.has(norm(base))) return base;
-  const room = MAX_TITLE_LENGTH - IMPORTED_SUFFIX.length - 8;
+  const room = MAX_LIST_NAME_LENGTH - IMPORTED_SUFFIX.length - 8;
   const stem = truncateAtCodePoint(base, room).value;
   let candidate = `${stem}${IMPORTED_SUFFIX}`;
   for (let n = 2; used.has(norm(candidate)); n += 1) {
@@ -72,9 +75,11 @@ export function uniqueListName(name: string, taken: Iterable<string>): string {
  * Existing lists that look like an earlier import of `name`: the same name, or the name with the
  * "(imported)" suffix `uniqueListName` adds. Lets the preview offer to leave those lists out.
  */
-export function findExistingLists(name: string, existing: readonly TaskList[]): TaskList[] {
-  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_TITLE_LENGTH).value;
-  const stem = norm(truncateAtCodePoint(base, MAX_TITLE_LENGTH - IMPORTED_SUFFIX.length - 8).value);
+export function findExistingLists(name: string, existing: readonly ListView[]): ListView[] {
+  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_LIST_NAME_LENGTH).value;
+  const stem = norm(
+    truncateAtCodePoint(base, MAX_LIST_NAME_LENGTH - IMPORTED_SUFFIX.length - 8).value,
+  );
   const numbered = `${stem} (imported `;
   return existing.filter((list) => {
     const title = norm(list.title);
@@ -86,16 +91,37 @@ export function findExistingLists(name: string, existing: readonly TaskList[]): 
   });
 }
 
-/** Default mapping: every list becomes a new list unless it is skipped by default (spec §9.2). */
+/**
+ * The list a re-import of `name` most likely repeats: an existing list carrying the "imported from
+ * Microsoft" marker whose displayed name equals `name` (trimmed, Unicode-normalised, ignoring
+ * case). With several matches the first in list order wins.
+ */
+export function findImportedMatch(
+  name: string,
+  existing: readonly ListView[],
+): ListView | undefined {
+  const key = norm(name);
+  return existing.find((list) => list.imported && norm(list.title) === key);
+}
+
+/**
+ * Default mapping (spec §9.2): a list becomes a new list, unless an imported list of that name
+ * already exists, which is then suggested as the destination; skipped-by-default lists stay out.
+ */
 export function defaultChoices(
   plan: ImportPlan,
-  existing: readonly TaskList[],
+  existing: readonly ListView[],
 ): Record<string, ListChoice> {
   const taken = existing.map((list) => list.title);
   const choices: Record<string, ListChoice> = {};
   for (const list of plan.lists) {
     if (list.skipByDefault) {
       choices[list.sourceId] = { mode: 'skip' };
+      continue;
+    }
+    const match = findImportedMatch(list.name, existing);
+    if (match) {
+      choices[list.sourceId] = { mode: 'existing', listId: match.id };
       continue;
     }
     const name = uniqueListName(list.name, taken);

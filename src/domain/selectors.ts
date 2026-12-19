@@ -2,7 +2,7 @@ import { bucketForDue, compareYmd, ymdFromDue, type DueBucket } from './dates';
 import { compareByPosition } from './position';
 import { decodeTitle, isImportantTitle } from './title';
 import { buildTaskTree, flattenTree, indexByKey } from './tree';
-import { taskKey, type TaskList, type TaskRecord } from './types';
+import { taskKey, type ListView, type TaskRecord } from './types';
 
 export type ViewSort = 'manual' | 'title' | 'due' | 'completion' | 'importance';
 
@@ -66,7 +66,7 @@ export type AllGrouping = 'list' | 'date';
 /** All: incomplete tasks across all lists, grouped by list (in list order) or by due date. */
 export function selectAll(
   tasks: readonly TaskRecord[],
-  lists: readonly TaskList[],
+  lists: readonly ListView[],
   grouping: AllGrouping,
 ): TaskGroup[] {
   const active = incompleteTasks(tasks);

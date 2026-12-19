@@ -13,19 +13,21 @@ import {
 import type { AuthController, AuthState } from '../auth/types';
 import type { RepoSnapshot } from '../data/repository';
 import { listCounts } from '../domain/selectors';
-import type { TaskList } from '../domain/types';
+import type { ListView } from '../domain/types';
 import { useI18n } from '../i18n';
 import type { Actions } from './actions';
 import { LanguageSelect } from './controls';
 import { AppIcon, type IconName } from './icons';
+import { IMPORTED_ICON_COLOR } from './importedColor';
 import { LogoMark } from './LogoMark';
+import { VisuallyHidden } from './announcer';
 import type { View } from './viewModel';
 
 export type ListDialog =
   | { kind: 'new' }
-  | { kind: 'rename'; list: TaskList }
-  | { kind: 'delete'; list: TaskList }
-  | { kind: 'clear'; list: TaskList }
+  | { kind: 'rename'; list: ListView }
+  | { kind: 'delete'; list: ListView }
+  | { kind: 'clear'; list: ListView }
   | { kind: 'import' }
   | { kind: 'export' }
   | { kind: 'about' };
@@ -76,6 +78,11 @@ const useStyles = makeStyles({
     textAlign: 'start',
   },
   more: { flexShrink: 0 },
+  importedIcon: {
+    display: 'inline-flex',
+    color: IMPORTED_ICON_COLOR.light,
+    '@media (prefers-color-scheme: dark)': { color: IMPORTED_ICON_COLOR.dark },
+  },
   current: { backgroundColor: tokens.colorNeutralBackground1Selected },
   label: {
     flexGrow: 1,
@@ -190,13 +197,26 @@ export function Sidebar({
               <Button
                 appearance="subtle"
                 className={mergeClasses(styles.entry, current && styles.current)}
-                icon={<AppIcon name="list" />}
+                icon={
+                  list.imported ? (
+                    <span
+                      className={styles.importedIcon}
+                      title={t('list.importedLabel')}
+                      data-imported="true"
+                    >
+                      <AppIcon name="list" />
+                    </span>
+                  ) : (
+                    <AppIcon name="list" />
+                  )
+                }
                 aria-current={current ? 'page' : undefined}
                 onClick={() => onSelect(target)}
               >
                 <span className={styles.label} title={list.title}>
                   <bdi dir="auto">{list.title}</bdi>
                 </span>
+                {list.imported ? <VisuallyHidden>{t('list.importedLabel')}</VisuallyHidden> : null}
                 {failed ? (
                   <span className={styles.failed}>{t('list.failedBadge')}</span>
                 ) : (
@@ -224,6 +244,9 @@ export function Sidebar({
                   <MenuList>
                     <MenuItem onClick={() => onDialog({ kind: 'rename', list })}>
                       {t('list.rename')}
+                    </MenuItem>
+                    <MenuItem onClick={() => void actions.setListImported(list, !list.imported)}>
+                      {t(list.imported ? 'list.unmarkImported' : 'list.markImported')}
                     </MenuItem>
                     <MenuItem onClick={() => onDialog({ kind: 'clear', list })}>
                       {t('list.clearCompleted')}

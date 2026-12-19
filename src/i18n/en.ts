@@ -201,13 +201,18 @@ export const en = {
   'list.clearCompleted.body':
     'Google Tasks will hide the completed tasks of “{name}” in its own lists. They stay visible under Completed in this app.',
   'list.failedBadge': 'Failed to load',
+  'list.markImported': 'Mark as imported from Microsoft',
+  'list.unmarkImported': 'Remove imported mark',
+  'list.importedLabel': 'Imported from Microsoft To Do',
 
   'about.open': 'About and limitations',
   'about.title': 'About AltToDo',
   'about.intro':
     'AltToDo is a Microsoft To Do-inspired client that stores everything in your Google Tasks. It has no server and no database of its own.',
   'about.star':
-    'The only convention it adds is a leading star and space (“⭐ ”) in a task title, which marks the task as Important. Native Google Tasks shows that prefix as plain text.',
+    'It adds one convention to tasks: a leading star and space (“⭐ ”) in a task title marks the task as Important. Native Google Tasks shows that prefix as plain text.',
+  'about.listMarker':
+    'It adds one convention to lists: a leading “🔄 ” (symbol and space) in a list title marks a list imported from Microsoft To Do. This app hides it; Google Tasks shows it as plain text.',
   'about.memory':
     'Language, theme, selected view and search are kept only while this page is open. They reset when you reload.',
   'about.unsupported.title': 'Not supported',
@@ -240,6 +245,8 @@ export const en = {
   'live.listCreated': 'Created list “{name}”.',
   'live.listRenamed': 'Renamed list to “{name}”.',
   'live.listDeleted': 'Deleted list “{name}”.',
+  'live.listMarkedImported': '“{name}” marked as imported from Microsoft To Do.',
+  'live.listUnmarkedImported': 'Imported mark removed from “{name}”.',
   'live.cleared': 'Completed tasks cleared.',
 
   'error.generic': 'Something went wrong. Please try again.',
@@ -332,8 +339,11 @@ export const en = {
   'import.list.destination': 'Destination',
   'import.list.destination.new': 'A new list',
   'import.list.destination.existing': 'Existing list: {name}',
+  'import.list.destination.existingImported': 'Existing list: {name} (imported from Microsoft)',
   'import.list.newName': 'New list name',
   'import.list.exists': 'Already in Google Tasks as “{name}”.',
+  'import.list.existsImported':
+    'Imported from Microsoft before as “{name}”. It is selected as the destination.',
   'import.preview.untickExisting': 'Untick lists already in Google Tasks ({count})',
   'import.preview.incomplete':
     'Some of your Google lists are still loading, so the duplicate check may be incomplete.',
@@ -343,7 +353,7 @@ export const en = {
   },
   'import.preview.skipDuplicates': 'Skip tasks that already exist in the destination list',
   'import.preview.twice':
-    'AltToDo does not remember earlier imports. Running the same import twice creates duplicate tasks, and nothing is ever deleted automatically.',
+    'AltToDo keeps no record of earlier imports. Lists it creates carry a hidden 🔄 prefix, so a later import can suggest them as the destination, but importing the same data into the same list twice still creates duplicate tasks. Nothing is ever deleted automatically.',
   'import.preview.notes.title': 'What cannot be copied exactly',
   'import.preview.notes.hint':
     'The complete list is in the report you can download when the import finishes.',

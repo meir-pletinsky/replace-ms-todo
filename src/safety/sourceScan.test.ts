@@ -107,6 +107,24 @@ describe('shipped source stays inside the product scope', () => {
     expect(violations(files, METADATA_RULES)).toEqual([]);
   });
 
+  it('defines exactly two title markers, each in its own domain module (⭐ tasks, 🔄 lists)', () => {
+    const definedOutside = (pattern: RegExp, allowed: readonly string[]) =>
+      files
+        .filter((file) => pattern.test(file.text))
+        .map((file) => file.path)
+        .filter((path) => !allowed.some((prefix) => path.startsWith(prefix)));
+    // Catalogues explain the markers to the user and the fake backend seeds sample data.
+    expect(definedOutside(/🔄|\\u\{1F504\}/u, ['domain/listMarker.ts', 'i18n/', 'fake/'])).toEqual(
+      [],
+    );
+    expect(definedOutside(/⭐|\\u\{?2B50\}?/u, ['domain/title.ts', 'i18n/', 'fake/'])).toEqual([]);
+    const defined = files.filter((file) => /export const (STAR|IMPORTED_MARKER) =/.test(file.text));
+    expect(defined.map((file) => file.path).sort()).toEqual([
+      'domain/listMarker.ts',
+      'domain/title.ts',
+    ]);
+  });
+
   it('requests exactly the Tasks scope plus the identity scopes', () => {
     expect(GOOGLE_TASKS_SCOPE).toBe('https://www.googleapis.com/auth/tasks');
     expect(GOOGLE_SCOPES.split(' ')).toEqual([GOOGLE_TASKS_SCOPE, 'openid', 'email', 'profile']);

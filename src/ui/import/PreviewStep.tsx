@@ -15,10 +15,12 @@ import {
   defaultChoices,
   findDuplicates,
   findExistingLists,
+  findImportedMatch,
   uniqueListName,
   type ImportPlan,
   type ListChoice,
 } from '../../import/plan';
+import type { ListView } from '../../domain/types';
 import { summarizeReport } from '../../import/report';
 import { useI18n, type MessageKey } from '../../i18n';
 
@@ -42,7 +44,8 @@ export function initialRows(plan: ImportPlan, snapshot: RepoSnapshot): Rows {
     const choice = choices[list.sourceId];
     rows[list.sourceId] = {
       include: choice?.mode !== 'skip',
-      target: NEW_LIST,
+      target: choice?.mode === 'existing' ? choice.listId : NEW_LIST,
+      // Also the fallback name if the user switches a pre-selected list back to "A new list".
       name: choice?.mode === 'new' ? choice.name : uniqueListName(list.name, titles),
     };
   }
@@ -132,12 +135,14 @@ export function PreviewStep({
 
   const includedIds = new Set(includedLists(plan, rows).map((list) => list.sourceId));
 
-  // Lists that would be created again although Google Tasks already has a list of that name.
+  // Lists that already exist in Google Tasks under this name (a marked list is preferred).
   const existingMatches = useMemo(() => {
-    const matches = new Map<string, string>();
+    const matches = new Map<string, ListView>();
     for (const list of plan.lists) {
-      const [match] = findExistingLists(list.name, snapshot.lists);
-      if (match) matches.set(list.sourceId, match.title);
+      const match =
+        findImportedMatch(list.name, snapshot.lists) ??
+        findExistingLists(list.name, snapshot.lists)[0];
+      if (match) matches.set(list.sourceId, match);
     }
     return matches;
   }, [plan.lists, snapshot.lists]);
@@ -189,6 +194,7 @@ export function PreviewStep({
               const row = rows[list.sourceId];
               if (!row) return null;
               const counts = countTasks(list);
+              const match = existingMatches.get(list.sourceId);
               return (
                 <li key={list.sourceId} className={styles.card}>
                   <Checkbox
@@ -202,9 +208,14 @@ export function PreviewStep({
                     {t('import.list.counts', { tasks: counts.tasks, subtasks: counts.subtasks })}
                     {list.skipByDefault ? ` · ${t('import.list.optIn')}` : ''}
                   </span>
-                  {existingMatches.has(list.sourceId) ? (
+                  {match ? (
                     <span dir="auto" className={styles.warning}>
-                      {t('import.list.exists', { name: existingMatches.get(list.sourceId) ?? '' })}
+                      {t(
+                        match.imported && row.target === match.id
+                          ? 'import.list.existsImported'
+                          : 'import.list.exists',
+                        { name: match.title },
+                      )}
                     </span>
                   ) : null}
                   {row.include ? (
@@ -217,7 +228,12 @@ export function PreviewStep({
                           <option value={NEW_LIST}>{t('import.list.destination.new')}</option>
                           {snapshot.lists.map((existing) => (
                             <option key={existing.id} value={existing.id}>
-                              {t('import.list.destination.existing', { name: existing.title })}
+                              {t(
+                                existing.imported
+                                  ? 'import.list.destination.existingImported'
+                                  : 'import.list.destination.existing',
+                                { name: existing.title },
+                              )}
                             </option>
                           ))}
                         </Select>

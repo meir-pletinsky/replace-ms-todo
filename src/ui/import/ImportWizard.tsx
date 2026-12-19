@@ -52,7 +52,7 @@ type Phase =
   | { name: 'done'; outcome: ImportOutcome; report: ImportReport };
 
 const useStyles = makeStyles({
-  stack: { display: 'grid', gap: tokens.spacingVerticalM },
+  stack: { display: 'grid', gridAutoRows: 'max-content', gap: tokens.spacingVerticalM },
   muted: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
   buttons: { display: 'flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalS },
   heading: { margin: 0, fontSize: tokens.fontSizeBase300, fontWeight: tokens.fontWeightSemibold },

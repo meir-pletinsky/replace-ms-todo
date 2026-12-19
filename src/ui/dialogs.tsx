@@ -17,7 +17,9 @@ import { useI18n, type MessageKey } from '../i18n';
 
 const useStyles = makeStyles({
   list: { margin: 0, paddingInlineStart: '20px', display: 'grid', gap: '4px' },
-  stack: { display: 'grid', gap: tokens.spacingVerticalM },
+  // max-content rows: a scroll container (such as a Fluent Link) has a minimum size of 0 and would
+  // otherwise collapse to no height when the dialog is shorter than its content.
+  stack: { display: 'grid', gridAutoRows: 'max-content', gap: tokens.spacingVerticalM },
 });
 
 export function ConfirmDialog({
@@ -172,6 +174,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
           <DialogContent className={styles.stack}>
             <p>{t('about.intro')}</p>
             <p>{t('about.star')}</p>
+            <p>{t('about.listMarker')}</p>
             <p>{t('about.memory')}</p>
             <div>
               <strong>{t('about.unsupported.title')}</strong>

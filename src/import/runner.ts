@@ -148,7 +148,9 @@ export async function runImport(
     let duplicates = new Set<string>();
     if (choice.mode === 'new') {
       try {
-        listId = (await unlessParked(repo.createList(choice.name))).id;
+        listId = (
+          await unlessParked(repo.createList(choice.name, { imported: list.imported === true }))
+        ).id;
         outcome.createdLists += 1;
       } catch (error) {
         fail(error, { ...base, kind: 'list_failed' });

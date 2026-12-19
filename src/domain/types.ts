@@ -43,6 +43,11 @@ export interface TaskList {
   selfLink?: string;
 }
 
+/** A list as the UI sees it: `title` is the display name, with the imported marker removed. */
+export interface ListView extends TaskList {
+  imported: boolean;
+}
+
 /** A task together with the list it belongs to (the cache key is `(listId, id)`). */
 export type TaskRecord = Task & { listId: string };
 

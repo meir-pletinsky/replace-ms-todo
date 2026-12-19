@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAR } from '../domain/title';
-import type { TaskList } from '../domain/types';
+import type { ListView } from '../domain/types';
 import { makeTask, pos } from '../test/factories';
 import {
   buildViewModel,
@@ -11,9 +11,9 @@ import {
   type ViewModel,
 } from './viewModel';
 
-const lists: TaskList[] = [
-  { id: 'A', title: 'Alpha' },
-  { id: 'B', title: 'Beta' },
+const lists: ListView[] = [
+  { id: 'A', title: 'Alpha', imported: false },
+  { id: 'B', title: 'Beta', imported: false },
 ];
 
 const task = (id: string, listId: string, position: number, extra = {}) =>

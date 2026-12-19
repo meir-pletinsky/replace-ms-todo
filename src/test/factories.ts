@@ -1,4 +1,4 @@
-import type { TaskList, TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 
 let sequence = 0;
 
@@ -22,7 +22,7 @@ export function makeTask(overrides: Partial<TaskRecord> = {}): TaskRecord {
   };
 }
 
-export function makeList(overrides: Partial<TaskList> = {}): TaskList {
+export function makeList(overrides: Partial<ListView> = {}): ListView {
   sequence += 1;
-  return { id: `L${sequence}`, title: `List ${sequence}`, ...overrides };
+  return { id: `L${sequence}`, title: `List ${sequence}`, imported: false, ...overrides };
 }

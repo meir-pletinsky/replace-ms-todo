@@ -1,6 +1,7 @@
 import { ymdFromDue } from '../domain/dates';
 import { decodeTitle, normalizeUserText, STAR, truncateAtCodePoint } from '../domain/title';
 import { MAX_NOTES_LENGTH, MAX_TITLE_LENGTH } from '../domain/types';
+import { MAX_LIST_NAME_LENGTH, sanitizeListName } from '../domain/listMarker';
 import type {
   GraphChecklistItem,
   GraphListWithTasks,
@@ -140,18 +141,19 @@ function mapTask(task: GraphTodoTask, ctx: Context): PlannedTask {
 }
 
 function mapList(list: GraphTodoList, tasks: readonly GraphTodoTask[], report: ReportEntry[]) {
-  let name = normalizeUserText(list.displayName ?? '');
+  let name = sanitizeListName(list.displayName ?? '');
   if (name === '') {
     name = UNTITLED;
     report.push({ kind: 'untitled', listId: list.id, list: name });
   }
-  const limited = truncateAtCodePoint(name, MAX_TITLE_LENGTH);
+  const limited = truncateAtCodePoint(name, MAX_LIST_NAME_LENGTH);
   if (limited.truncated)
     report.push({ kind: 'truncated_title', listId: list.id, list: limited.value });
   const ctx: Context = { listId: list.id, list: limited.value, report };
   const planned: PlannedList = {
     sourceId: list.id,
     name: limited.value,
+    imported: true,
     tasks: tasks.map((task) => mapTask(task, ctx)),
   };
   if (list.wellknownListName === 'flaggedEmails') planned.skipByDefault = true;

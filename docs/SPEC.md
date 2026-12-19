@@ -2,7 +2,7 @@
 
 **Version 5.1 | 18 December 2026 | Implementation specification (corrected V5)**
 
-> **Decisive constraint (unchanged from V5):** Google Tasks API is the **only persistent data service**. The **only application-defined persistent marker** is the literal `⭐ ` at the beginning of a task title, denoting Important. Do **not** store application metadata in Google Drive (`appDataFolder` or otherwise), Sheets, Calendar, a configuration task/list, notes, descriptions, extra prefixes, IDs encoded in titles, localStorage/IndexedDB/cookies/Cache API, or a custom backend. The ordinary Google Tasks `notes` field remains available **solely for user-authored notes**. Native list and task fields are not application metadata.
+> **Decisive constraint (unchanged from V5, amended 19 December 2026):** Google Tasks API is the **only persistent data service**. The **only application-defined persistent markers** are two literal title prefixes: `⭐ ` at the beginning of a **task** title, denoting Important, and `🔄 ` at the beginning of a **task-list** title, denoting "imported from Microsoft To Do" (§3; added 19 December 2026, nothing else is allowed to join them). Do **not** store application metadata in Google Drive (`appDataFolder` or otherwise), Sheets, Calendar, a configuration task/list, notes, descriptions, any other prefixes, IDs encoded in titles, localStorage/IndexedDB/cookies/Cache API, or a custom backend. The ordinary Google Tasks `notes` field remains available **solely for user-authored notes**. Native list and task fields are not application metadata.
 
 This version corrects V5 against the official Tasks API reference, records the product decisions taken on 18 December 2026, adds the Microsoft To Do import, internationalisation, GitHub Pages hosting and a test strategy. Appendix A lists every change from V5.
 
@@ -21,6 +21,7 @@ Features unable to meet the constraint are explicitly **unsupported**, not simul
 | Git workflow | Commit directly to `main`. |
 | Delivery order | Implement and **unit-test everything first** against fakes; configure real Google/Microsoft OAuth afterwards and run the live verification checklist (§12, Phase 5). |
 | Defaults assumed (no override requested) | Completing a parent does **not** cascade to subtasks; assigned tasks are not shown (`showAssigned=false`); imported lists get a new Google list, name collisions suffixed `(imported)`; Microsoft "Flagged emails" list is skipped unless ticked in the import preview. |
+| Imported-list marker (19 Dec 2026, owner request) | A leading `🔄 ` on a Google **list** title means "imported from Microsoft To Do" (§3). Hidden in the app, shown as a Microsoft-blue list icon; a ⋯-menu toggle tags lists imported by hand earlier; the import wizard pre-selects a marked same-name list as the destination (§9.2). Only the destination is suggested: no new skip-duplicate-tasks logic. |
 
 ## 1. Product goal
 
@@ -29,7 +30,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 **Principles**
 1. Google Tasks owns all persisted records and native ordering.
 2. A task's existing title stays human-readable in native clients.
-3. `⭐ ` is the **one** application-specific persistent convention.
+3. `⭐ ` (task title) and `🔄 ` (list title, 19 December 2026) are the **only** application-specific persistent conventions.
 4. All other supported behaviour is either native Google Tasks functionality or a stateless derived view.
 5. Do not silently substitute a different feature for a missing Microsoft To Do feature.
 6. Browser memory may hold current UI state and an in-memory cache, but **no persistence** of app-specific preferences or state (including language, theme and "was signed in").
@@ -76,7 +77,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 ### Native `TaskList`
 - `id`, `title`, `updated`, `etag`, and API-managed fields.
 - Create, rename, delete and list task lists using native operations. The default list may refuse deletion; surface the API error rather than hard-coding a rule.
-- No list-group marker, colour convention, configuration list or custom properties.
+- The only application convention on a list is the `🔄 ` imported marker (see "List marker protocol" below). No list-group marker, colour convention, configuration list or custom properties.
 
 ### Native `Task`
 - `id`, `title`, `notes`, `status`, `due`, `deadline`, `completed`, `deleted`, `hidden`, `parent`, `position`, `updated`, `etag`, `links`, `webViewLink`, `assignmentInfo`.
@@ -90,7 +91,7 @@ Create a responsive, accessible static web app inspired by Microsoft To Do, auth
 - At most **2,000 subtasks per task**. Treat nesting as **one level** (as in the native UI): the app creates only one level and renders deeper data it may read without failing; the live spike (Phase 5) confirms the API behaviour.
 - Assigned, hidden and repeating tasks have API restrictions (see §6 Move rules).
 
-### Star protocol: the only exception
+### Star protocol: the first of two exceptions
 
 | State | Exact stored `title` | Shown in app |
 |---|---|---|
@@ -127,6 +128,36 @@ export function setStarOnRawTitle(raw: string, important: boolean) {
 
 Do not use JSON, base64, URL encoding, zero-width characters, hidden delimiters, task notes, or any other storage trick.
 
+### List marker protocol: the second exception (added 19 December 2026)
+
+A leading `🔄 ` (U+1F504 followed by U+0020) on a **task-list** title means "this list was imported from Microsoft To Do". It lets a later import recognise a list it (or the owner) already imported, without any stored ledger. It is an exact mirror of the star rules, on lists:
+
+| State | Exact stored list `title` | Shown in app |
+|---|---|---|
+| Not imported | `Groceries` | `Groceries` |
+| Imported | `🔄 Groceries` | `Groceries` with a Microsoft-blue list icon, tooltip and screen-reader label "Imported from Microsoft To Do" |
+
+Rules:
+- Only the exact leading sequence U+1F504 followed by U+0020 is recognised (not `🔄` + U+FE0F, not `🔁`, not `🔄` without a space). Match **once**, at position 0; a stored `🔄 🔄 X` is the imported list `🔄 X`.
+- The marker is **stripped everywhere a list name is displayed** (sidebar, headers, Move-to-list menus, import dialog, search/sort by displayed name, exports) and **preserved on every write**: renaming a list keeps the marker, a list created in the app has none, a list created by the Microsoft import gets it, and the ⋯ menu toggle ("Mark as imported from Microsoft" / "Remove imported mark") adds or removes it with a server-first rename.
+- Typed list names are trimmed and any leading `🔄 ` the user types is dropped, so typing the marker never marks a list by accident.
+- Validate the 1,024 limit **including the marker**; the app therefore limits names to 1,021 UTF-16 code units. Whether the real API enforces the documented 1,024 limit for list titles is **unverified** (Phase 5).
+- Google Tasks and other native clients show the marker as literal text, intentionally.
+- Own-file export carries the display name plus an `imported` flag per list (§9.1), not the raw title.
+
+```ts
+const IMPORTED_MARKER = '🔄 ';
+export function decodeListTitle(raw: string) {
+  const imported = raw.startsWith(IMPORTED_MARKER);
+  return { imported, name: imported ? raw.slice(IMPORTED_MARKER.length) : raw };
+}
+export function encodeListTitle(name: string, imported: boolean) {
+  return imported ? IMPORTED_MARKER + name : name;
+}
+```
+
+No further markers may be added without amending this section and the negative-scope tests.
+
 ## 4. Feature matrix: supported
 
 | Feature | Behaviour and storage | Constraints |
@@ -134,6 +165,7 @@ Do not use JSON, base64, URL encoding, zero-width characters, hidden delimiters,
 | Google authorisation | GIS token client + Tasks API | Renewal needs a user gesture (§2) |
 | List all task lists | `tasklists.list` | Handle pagination |
 | Create/rename/delete lists | Native tasklists API | Confirm destructive operations |
+| Tag a list as imported from Microsoft To Do | Rename adding/removing the `🔄 ` list-title prefix (§3), from the list's ⋯ menu | Marker hidden in the app; visible as text in native Google Tasks |
 | Create/edit/delete tasks | Native tasks API | Validate and surface API errors |
 | Complete/reopen tasks | Native `status` | Completion time is API-managed; reopen must null `completed` |
 | Important smart view | Filter title prefix `⭐ ` across lists | Star is text in native Google Tasks |
@@ -277,7 +309,7 @@ Content-Type: application/json
 
 ### Sidebar
 - Views: **All**, **Important**, **Planned**, **Completed**.
-- User lists below a divider with native names and counters; add list; rename/delete from a context menu.
+- User lists below a divider with native names (the `🔄 ` marker stripped) and counters; add list; rename, mark/unmark as imported, clear completed and delete from a context menu. Imported lists use the list icon in a Microsoft To Do blue (about `#2564CF` in light mode, a lighter blue in dark mode, each at least 3:1 against its surface) with a tooltip and a screen-reader label "Imported from Microsoft To Do"; colour is never the only signal.
 - Do **not** show My Day, Groups, Reminders, Recurrence, Themes or Tags as functioning items.
 - Account chip (name/email/avatar from userinfo), Reconnect, Sign out, language selector, Import and Export entries.
 
@@ -309,8 +341,8 @@ Content-Type: application/json
 ## 8. Data integrity and native-client interoperability
 
 - Never replace the full raw title with decoded text during a non-title edit.
-- Only the user's explicit star action (or an explicit import of Important) may add/remove the exact `⭐ ` marker.
-- Native Google Tasks displays the prefix as literal text, intentionally.
+- Only the user's explicit star action (or an explicit import of Important) may add/remove the exact `⭐ ` marker. Only the list ⋯-menu toggle, the Microsoft import (when it creates a list) or re-importing an exported list flagged `importedFromMicrosoft` may add or remove the `🔄 ` list marker; a rename always preserves it.
+- Native Google Tasks displays both prefixes as literal text, intentionally.
 - External native edits to any field are authoritative on refresh.
 - Preserve unrecognised native values by using PATCH, never whole-object replacement. `deadline`, `links`, `assignmentInfo` are never modified.
 - Do not touch assigned or recurrent tasks beyond clearly supported operations.
@@ -319,8 +351,8 @@ Content-Type: application/json
 ## 9. Migration / import / export
 
 ### 9.1 Export and re-import of the app's own file
-- User-initiated download of readable JSON (optionally CSV): raw `title`, list/task IDs, `status`, `due` (as `YYYY-MM-DD`), `notes`, parent relationship, order, `deadline` (informational). Format name and version in the header (`alttodo-export` v1).
-- Import of that file: preview, list mapping, duplicate warnings, create native lists/tasks only; Important becomes exactly `⭐ `.
+- User-initiated download of readable JSON (optionally CSV): raw `title`, list/task IDs, `status`, `due` (as `YYYY-MM-DD`), `notes`, parent relationship, order, `deadline` (informational). Format name and version in the header (`alttodo-export` v1). Each list carries its **display name** (without the `🔄 ` marker) and an `importedFromMicrosoft` boolean for that marker; files without the flag read as unmarked, and a list title that still starts with the marker reads as imported, so the marker survives an export and re-import either way. The CSV `list_title` column is the display name.
+- Import of that file: preview, list mapping, duplicate warnings, create native lists/tasks only; Important becomes exactly `⭐ `; a list flagged `importedFromMicrosoft` is created with the `🔄 ` marker.
 
 ### 9.2 Microsoft To Do import (read-only, via Microsoft Graph)
 
@@ -336,7 +368,7 @@ Content-Type: application/json
 
 | Microsoft | Google Tasks | Notes |
 |---|---|---|
-| list `displayName` | new task list (user may map to an existing list or skip) | Name collision default: create `"<name> (imported)"`; `wellknownListName=flaggedEmails` skipped unless ticked |
+| list `displayName` | new task list titled `🔄 <name>` (user may map to an existing list or skip) | The `🔄 ` imported marker (§3) is added to every list the import creates, and a title the user types never doubles it. Name collision default (applied to displayed names, marker ignored): create `"<name> (imported)"`; `wellknownListName=flaggedEmails` skipped unless ticked |
 | task `title` | `title` | `importance=high` → prefix `⭐ `; `normal`/`low` → no prefix; overflow of 1,024 (with prefix) is truncated at a code-point boundary and reported |
 | `body.content` | `notes` | `contentType=text` verbatim; `html` converted to plain text with an inert `DOMParser` (no script execution), line breaks preserved; overflow of 8,192 truncated and reported; formatting loss reported |
 | `status=completed` | `status=completed` | Original `completedDateTime` is dropped (API-managed) and reported |
@@ -344,6 +376,8 @@ Content-Type: application/json
 | `dueDateTime` | `due` (date only) | Take the date part of `dateTime` as stated, no zone conversion; time of day reported as lost |
 | `checklistItems` (Steps) | subtasks (title=`displayName`, `isChecked`→completed) | Inserted in order with `parent` + `previous` |
 | `reminderDateTime`/`isReminderOn`, `recurrence`, `categories`, `createdDateTime`, `hasAttachments`, `linkedResources` | **dropped** | Listed in the downloadable import report |
+
+**Destination suggestion (19 December 2026):** when an existing Google list carries the `🔄 ` marker and its displayed name equals a Microsoft list's name (trimmed, Unicode NFKC-normalised, case-insensitive), the preview pre-selects that list as the destination instead of "A new list"; with several matches the first in list order wins. The user can always change it. The existing name-based "Already in Google Tasks" detection and the "Untick lists already in Google Tasks" button stay; the wording says "already imported" for marked matches and "same name" for unmarked ones, and the destination dropdown labels the imported lists. An unmarked same-name list is **not** pre-selected. Only the destination is suggested: there is no new skip-duplicate-tasks logic, so the duplicate warning (same title + due date) is unchanged.
 
 **Wizard flow**: sign in → read → **preview** (lists, counts, mapping choices, duplicate warnings for same title + due in an existing list, truncation and dropped-field summary) → user confirms → sequential, cancellable creation with progress → completion screen with a downloadable report (CSV/JSON) of dropped fields and failures.
 
@@ -369,10 +403,10 @@ Content-Type: application/json
 
 ### Automated test strategy (all runnable with no OAuth configured)
 
-- **Unit (Vitest + fast-check):** title codec (property tests: round-trip, single-prefix removal, two-prefix case, emoji/FE0F negative, 1,024 boundary with prefix, empty-title rule), date utilities incl. runs under `TZ=America/Los_Angeles`, `Asia/Jerusalem` and `Pacific/Kiritimati`, string-position comparison with 20-digit values, tree building/flattening, selectors, Graph mappers.
+- **Unit (Vitest + fast-check):** title codec (property tests: round-trip, single-prefix removal, two-prefix case, emoji/FE0F negative, 1,024 boundary with prefix, empty-title rule), list-title marker codec (same properties for `🔄 `, plus name sanitising and the 1,024 limit counting the marker), date utilities incl. runs under `TZ=America/Los_Angeles`, `Asia/Jerusalem` and `Pacific/Kiritimati`, string-position comparison with 20-digit values, tree building/flattening, selectors, Graph mappers.
 - **API client/repository integration (Vitest + MSW fake Tasks API):** pagination, partial failure, PATCH bodies (`completed:null`, `due:null`), `previous`/`parent` chains, move restrictions, 401/403/404/429/5xx behaviour, ambiguous-create reconciliation, serialised per-task mutations, replay after reconnect, account-switch purge.
 - **Component tests (RTL + vitest-axe):** views, task row, details panel, star behaviour, keyboard reorder alternative, sign-in/expired banner, import wizard, i18n (`en`/`he`/`ru` catalogue completeness, `dir`, Russian plurals).
-- **Negative-scope tests (automated):** a fetch/XHR/WebSocket interceptor asserts only allow-listed hosts are contacted (Google hosts always; Microsoft hosts only inside the import wizard after sign-in starts); spies on `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches` assert **zero writes** for the full test suite; a source/bundle scan asserts no Drive/Sheets/Calendar/Gmail scope strings and no `appDataFolder`.
+- **Negative-scope tests (automated):** a fetch/XHR/WebSocket interceptor asserts only allow-listed hosts are contacted (Google hosts always; Microsoft hosts only inside the import wizard after sign-in starts); spies on `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie`, `caches` assert **zero writes** for the full test suite; a source/bundle scan asserts no Drive/Sheets/Calendar/Gmail scope strings and no `appDataFolder`, and that exactly two title markers exist (`⭐ ` for tasks, `🔄 ` for lists), each defined only in its own domain module.
 - **Playwright smoke (fake mode):** sign in (fake), create/star/complete/reorder/import preview, reload loses UI state.
 - **Coverage gates:** ≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall.
 - **CI:** type-check, lint, unit/integration, build, bundle checks, then Pages deploy on `main`.
@@ -404,7 +438,7 @@ Content-Type: application/json
 19. Completed tasks from first-party clients are fetched (`showCompleted`+`showHidden`).
 20. 401, 403, 404, 429 and 5xx recover without duplicate inserts.
 21. Concurrent native edits cause refresh/reconciliation, not silent clobbering.
-22. Export/import round-trip preserves only supported native fields and the star convention; omissions are reported.
+22. Export/import round-trip preserves only supported native fields, the star convention and the imported-list marker; omissions are reported.
 29. A `due` of `2026-12-18T00:00:00.000Z` displays as 18 December in every time zone, and "Planned" grouping uses the local calendar date.
 30. Reopening sends `completed:null`; clearing a due date sends `due:null`.
 31. Sibling order uses string comparison of `position` (including 20-digit values).
@@ -418,6 +452,15 @@ Content-Type: application/json
 37. Import creation uses a `previous` chain so order is preserved; an ambiguous timeout does not duplicate.
 38. Microsoft tokens are never persisted and Microsoft hosts are contacted only inside the import wizard.
 
+### Imported-list marker (required, added 19 December 2026)
+
+42. The list codec round-trips any name; recognises one leading `🔄 ` only; treats `🔁`, `🔄`+U+FE0F, `🔄` without a space and the task star as plain text; adds and removes the marker idempotently; counts the marker against the 1,024 limit.
+43. The marker is never displayed (sidebar, headers, Move-to-list menus, search/sort, exports), is preserved by renaming, is absent from lists created in the app, and typing it does not mark a list.
+44. Imported lists show the Microsoft-blue icon with a tooltip and screen-reader label; the icon colour has at least 3:1 contrast on every light and dark surface it can sit on; the ⋯ menu toggle adds and removes the marker server-first and handles errors like other list renames.
+45. Lists created by the Microsoft import carry the marker (existing lists are never marked by an import); the own-file export and re-import round-trip it.
+46. The import preview pre-selects a marked same-name list as the destination (trim, Unicode and case-insensitive; first of several), does not pre-select an unmarked same-name list, keeps the existing warning, the untick button and the new-list name-collision rule, and labels imported lists in the destination dropdown.
+47. Live (Phase 5): the `🔄 ` prefix round-trips through the real Tasks API and the Google Tasks UI shows it as plain text.
+
 ### UX quality (required)
 
 39. `en`/`he`/`ru` catalogues are complete; Hebrew renders `dir="rtl"`; Russian plurals correct; titles use `dir="auto"`.
@@ -427,7 +470,7 @@ Content-Type: application/json
 ### Negative scope checks (required)
 
 23. Network allow-list: only Google Tasks/GIS/userinfo hosts, plus Microsoft hosts inside the import wizard; never Drive, Sheets, Calendar, Gmail or a custom server.
-24. No `appDataFolder`, config list/task, JSON/base64 title prefix or notes metadata.
+24. No `appDataFolder`, config list/task, JSON/base64 title prefix or notes metadata; exactly two title markers exist (`⭐ ` on tasks, `🔄 ` on lists) and nothing else is encoded in a title.
 25. No task/app metadata or tokens in browser persistent storage; no persistent offline queue.
 26. No feature labelled My Day, groups, reminder time, recurrence editor or tags in functional UI.
 27. Reloading forgets ephemeral UI state but does not alter Google Tasks data.
@@ -440,6 +483,7 @@ Content-Type: application/json
 | Star/codec 1–10, 33 | all | 4, 5, 28 confirm against real Google data |
 | Native 11, 16–18, 20, 22, 29–32, 34–35 | all (MSW fake) | 12–15, 19, 21 require real Google data |
 | Microsoft 36–38 | all (fixtures) | one real personal-account import dry run |
+| List marker 42–46 | all (fake Tasks/Graph) | 47: real Tasks API round trip and Google Tasks UI display; list-title limit spike |
 | UX 39–41 | all | visual review on desktop and mobile |
 | Negative 23–27 | all | 28 manual in native Google Tasks |
 
@@ -455,11 +499,11 @@ Content-Type: application/json
 
 **Phase 4 — production safety:** negative-scope tests, CSP, bundle checks, coverage gates, Pages deployment, unsupported-feature disclosure, privacy policy page.
 
-**Phase 5 — OAuth wiring and live verification (with the owner):** create Google Cloud project/consent screen/client ID and Entra app registration, set `VITE_GOOGLE_CLIENT_ID`/`VITE_MS_CLIENT_ID`, run the live checklist and an API-behaviour spike confirming: nesting depth, title trimming, ETag/`If-Match` support, `completed:null`/`due:null` behaviour, move restrictions, and that MSAL leaves no persisted storage.
+**Phase 5 — OAuth wiring and live verification (with the owner):** create Google Cloud project/consent screen/client ID and Entra app registration, set `VITE_GOOGLE_CLIENT_ID`/`VITE_MS_CLIENT_ID`, run the live checklist and an API-behaviour spike confirming: nesting depth, title trimming, list-title length limit and the `🔄 ` list marker round trip, ETag/`If-Match` support, `completed:null`/`due:null` behaviour, move restrictions, and that MSAL leaves no persisted storage.
 
 ## 13. Definition of done
 
-V5.1 is complete when all supported features work from a static GitHub Pages client against the Google Tasks API, the only custom durable representation is the literal `⭐ ` title prefix, native ordering is respected, every unsupported metadata-dependent feature is removed or explicitly marked unsupported, the Microsoft import is read-only and leaves nothing persisted, all automated acceptance tests and coverage gates pass, and the Phase 5 live checklist has been executed.
+V5.1 is complete when all supported features work from a static GitHub Pages client against the Google Tasks API, the only custom durable representations are the literal `⭐ ` task-title prefix and the literal `🔄 ` list-title prefix, native ordering is respected, every unsupported metadata-dependent feature is removed or explicitly marked unsupported, the Microsoft import is read-only and leaves nothing persisted, all automated acceptance tests and coverage gates pass, and the Phase 5 live checklist has been executed.
 
 ## 14. Official references (checked 18 December 2026)
 
@@ -546,6 +590,17 @@ Decisions and interpretations recorded while implementing Phases 0–4 (18 Decem
 - 2026-12-18 — If the Google session expires during an import, the import stops (state `stopped`) and the report marks the task in flight as `task_unconfirmed`. The wizard cannot be closed (Esc or outside click) while an import runs. A new list whose name collides gets the suffix `(imported)`, the default being `My Tasks (imported)`.
 - 2026-12-19 — While reading Microsoft To Do, a list whose tasks Graph refuses (403, 404, 400, 5xx or a malformed answer) no longer aborts the whole import: the preview names the list and the HTTP status, the rest is imported, and the report gets a `list_unreadable` entry. Sign-in expiry, throttling, network errors and cancelling still stop the read, as does the case where no list at all can be read. After an import, the wizard lists by name (up to 10) the lists that were unreadable, failed or were skipped, and the failed or unconfirmed tasks; the full list stays in the downloadable report.
 - 2026-12-19 — To make a repeat import easy without storing anything, the preview marks each list whose name already exists in Google Tasks (same name, or the same name with the `(imported)` / `(imported N)` suffix) and offers one button, "Untick lists already in Google Tasks", that unticks them. Lists the user deliberately sent to an existing list are left ticked. The default selection is unchanged (every list is ticked except flagged email), because silently unticking a list that merely shares a name with an unrelated Google list would drop it from the import.
+
+### Imported-list marker (owner request, 2026-12-19)
+
+- 2026-12-19 — The owner wanted lists imported from Microsoft To Do to be recognisable, and a re-import to suggest the matching list. A literal `🔄 ` (U+1F504 plus one space) at the start of a Google TaskList title now means "imported from Microsoft To Do". This is the **second and last** custom durable representation after the task-title `⭐ ` prefix; §0, §1, §3, §4, §7, §8, §9, §11 and §13 were amended in place and a "List marker protocol" subsection was added to §3. Nothing else is encoded in a list title.
+- 2026-12-19 — Codec and hiding: `src/domain/listMarker.ts` mirrors the star codec (`decodeListTitle`, `encodeListTitle`, `setImportedOnRawListTitle`, `isImportedListTitle`). Only one leading marker is recognised. The repository snapshot exposes `ListView` (`TaskList` plus `imported`) whose `title` is already the display name, so the sidebar, headers, Move-to-list menus, search and sort, the import dialog and the exports never see the prefix. Writes keep it: renaming a list preserves the marker, a list created in the app has none, and a list created by the Microsoft import gets it. A leading marker typed by the user in a list name is dropped (`sanitizeListName`), so it cannot silently mark a list; the lone name `🔄` stays a legitimate plain name. A title that someone hand-wrote as `🔄 🔄 X` displays as `🔄 X`.
+- 2026-12-19 — Length: Google documents a 1,024-character title limit for task lists. Real enforcement is **unverified (Phase 5 spike)**. The marker takes 3 UTF-16 code units, so the app caps a list name at 1,021 and reports `too_long` before sending, counting the marker. If the real limit turns out to be lower, only the two constants in `listMarker.ts` change.
+- 2026-12-19 — Toggle: the list ⋯ menu has "Mark as imported from Microsoft" and "Remove imported mark", implemented as a server-first rename that adds or removes the marker (404 handling like any list rename, no request if nothing changes), with a live-region announcement. This lets the owner tag lists imported before the marker existed.
+- 2026-12-19 — Appearance: an imported list's sidebar icon is `#2564CF` in light mode and `#5B9CF3` in dark mode (`src/ui/importedColor.ts`), both at least 3:1 against every Fluent light or dark surface the icon can sit on (asserted in `App.imported.test.tsx`). Colour is not the only signal: the icon has a tooltip and a visually hidden label "Imported from Microsoft To Do" (translated into Hebrew and Russian).
+- 2026-12-19 — Re-import suggestion: a marked existing list whose display name equals a Microsoft list name (trim, NFKC, case-insensitive; the first in list order if several) is pre-selected as the destination instead of "A new list". An unmarked same-name list is not pre-selected, and the existing "Already in Google Tasks" warning, the untick button and the duplicate-task warning are unchanged (owner decision: only the destination is suggested, no new skip-duplicate logic). The dropdown labels marked lists "imported". For new lists the name-collision suffix is applied to display names. Names are normalised for matching only; the stored name is not altered.
+- 2026-12-19 — Own-file export: each list has an optional boolean `importedFromMicrosoft` and a `title` that is the display name; `EXPORT_VERSION` stays 1 because the field is optional. Reading is tolerant: a file without the flag reads as unmarked, and a list title that still starts with the marker reads as imported. A Microsoft import always marks the lists it creates; a file import marks only flagged lists. The CSV `list_title` column is the display name. The field is named `importedFromMicrosoft` rather than reusing the marker text so the source scan can keep each marker literal in a single module.
+- 2026-12-19 — Scans: `src/safety/sourceScan.test.ts` now asserts that exactly two title markers exist: the `🔄` literal may appear in non-test source only in `domain/listMarker.ts`, `i18n/` and `fake/`, the `⭐` literal only in `domain/title.ts`, `i18n/` and `fake/`, and `STAR` and `IMPORTED_MARKER` are each defined exactly once, in those domain modules. The About dialog, `privacy.html` and the README now describe both markers.
 
 ### Tooling and delivery
 

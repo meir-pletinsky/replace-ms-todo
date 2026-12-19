@@ -19,7 +19,7 @@ import { AppIcon } from '../icons';
 import { UTF8_BOM, datedFilename, downloadText } from './download';
 
 const useStyles = makeStyles({
-  stack: { display: 'grid', gap: tokens.spacingVerticalM },
+  stack: { display: 'grid', gridAutoRows: 'max-content', gap: tokens.spacingVerticalM },
   option: { display: 'grid', gap: tokens.spacingVerticalXXS, justifyItems: 'start' },
   hint: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
 });

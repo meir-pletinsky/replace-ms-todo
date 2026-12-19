@@ -135,6 +135,26 @@ test('keeps every list action reachable and shortens long list names with an ell
   expect(long?.ellipsis).toBe(true);
 });
 
+test('marks a list as imported from the ⋯ menu without ever showing the marker', async ({
+  page,
+}) => {
+  await signIn(page);
+  const nav = page.getByRole('navigation');
+  await nav.getByRole('button', { name: 'Actions for “Home”' }).click();
+  await page.getByRole('menuitem', { name: 'Mark as imported from Microsoft' }).click();
+
+  const imported = nav.locator('[data-imported="true"]');
+  await expect(imported).toHaveCount(1);
+  await expect(imported).toHaveAttribute('title', 'Imported from Microsoft To Do');
+  await expect(nav.getByText('Imported from Microsoft To Do', { exact: true })).toBeAttached();
+  await expect(nav.getByRole('button', { name: /^Home/ })).toBeVisible();
+  await expect(page.getByRole('navigation')).not.toContainText('🔄');
+
+  await nav.getByRole('button', { name: 'Actions for “Home”' }).click();
+  await page.getByRole('menuitem', { name: 'Remove imported mark' }).click();
+  await expect(imported).toHaveCount(0);
+});
+
 test('creates, stars, completes and reorders a task', async ({ page }) => {
   await signIn(page);
   await page

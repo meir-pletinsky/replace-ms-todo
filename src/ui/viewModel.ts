@@ -15,7 +15,7 @@ import {
 } from '../domain/selectors';
 import { subtaskProgress, type SubtaskProgress, type TaskNode } from '../domain/tree';
 import { decodeTitle } from '../domain/title';
-import { taskKey, type TaskList, type TaskRecord } from '../domain/types';
+import { taskKey, type ListView, type TaskRecord } from '../domain/types';
 
 export type View =
   | { kind: 'all' }
@@ -66,7 +66,7 @@ export interface ViewInput {
   query: string;
   includeCompleted: boolean;
   tasks: readonly TaskRecord[];
-  lists: readonly TaskList[];
+  lists: readonly ListView[];
   today: string;
   locale: string;
 }

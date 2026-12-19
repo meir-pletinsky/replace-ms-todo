@@ -8,14 +8,14 @@ import {
 } from '@fluentui/react-components';
 import type { MoveAction, MoveActions } from '../domain/moveRules';
 import type { MoveTarget } from '../domain/moveRules';
-import type { TaskList, TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 import { useI18n } from '../i18n';
 import { AppIcon } from './icons';
 import { displayTitle } from './viewModel';
 
 export interface MoveMenuProps {
   task: TaskRecord;
-  lists: readonly TaskList[];
+  lists: readonly ListView[];
   /** Computed lazily, only while the menu is open. */
   getActions: () => MoveActions;
   /** Up/down/nesting are offered only where the order can be changed (List view, Manual sort). */

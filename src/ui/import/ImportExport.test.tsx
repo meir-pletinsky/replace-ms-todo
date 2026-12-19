@@ -155,7 +155,7 @@ describe('import from Microsoft To Do', () => {
     await screen.findByRole('dialog', { name: 'Import finished' });
     expect(screen.getByText('Lists created: 2 · Tasks created: 8')).toBeInTheDocument();
 
-    const tasksId = listIdByTitle(harness, 'Tasks');
+    const tasksId = listIdByTitle(harness, '🔄 Tasks');
     expect(sortedTitles(harness, tasksId)).toEqual([
       '⭐ Plan the summer holiday',
       'Pay the rent',
@@ -174,14 +174,15 @@ describe('import from Microsoft To Do', () => {
         .getTasksSnapshot(tasksId)
         .find((task) => task.title === 'Renew the library card')?.status,
     ).toBe('completed');
-    expect(sortedTitles(harness, listIdByTitle(harness, 'Groceries'))).toEqual([
+    expect(sortedTitles(harness, listIdByTitle(harness, '🔄 Groceries'))).toEqual([
       'Milk',
       'Eggs',
       'לחם',
     ]);
-    expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain(
-      'Flagged email',
-    );
+    const googleTitles = harness.server.getListsSnapshot().map((list) => list.title);
+    expect(googleTitles).toEqual(expect.arrayContaining(['🔄 Tasks', '🔄 Groceries']));
+    expect(googleTitles).not.toContain('🔄 Flagged email');
+    expect(googleTitles).not.toContain('Flagged email');
 
     await harness.user.click(screen.getByRole('button', { name: 'Report (JSON)' }));
     await harness.user.click(screen.getByRole('button', { name: 'Report (CSV)' }));
@@ -219,9 +220,11 @@ describe('import from Microsoft To Do', () => {
     await screen.findByRole('dialog', { name: 'Import finished' });
 
     expect(harness.server.getListsSnapshot().map((list) => list.title)).toEqual(
-      expect.arrayContaining(['From Microsoft', 'Flagged email']),
+      expect.arrayContaining(['🔄 From Microsoft', '🔄 Flagged email']),
     );
-    expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain('Groceries');
+    expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain(
+      '🔄 Groceries',
+    );
   });
 
   it('names a list Microsoft would not return, imports the rest, and lists what was left out', async () => {
@@ -329,7 +332,92 @@ describe('import from Microsoft To Do', () => {
     await harness.user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(harness.microsoft.sessions.every((session) => session.disposed)).toBe(true);
-    expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain('Tasks');
+    expect(harness.server.getListsSnapshot().map((list) => list.title)).not.toContain('🔄 Tasks');
+  });
+
+  describe('destination suggestions for lists imported before', () => {
+    const destination = (list: string) =>
+      within(includeBox(list).closest('li') as HTMLElement).getByRole('combobox', {
+        name: 'Destination',
+      });
+    const withLists =
+      (...titles: string[]) =>
+      ({ server }: { server: { addList: (title: string) => unknown } }) => {
+        for (const title of titles) server.addList(title);
+      };
+
+    it('pre-selects the marked list of the same name, imports into it and creates no second list', async () => {
+      const harness = await renderApp({ prepare: withLists('🔄 Tasks') });
+      const before = harness.server.getListsSnapshot().length;
+      await importFromMicrosoft(harness);
+
+      expect(destination('Tasks')).toHaveDisplayValue(
+        'Existing list: Tasks (imported from Microsoft)',
+      );
+      expect(destination('Groceries')).toHaveDisplayValue('A new list');
+      expect(
+        screen.getByText(
+          'Imported from Microsoft before as “Tasks”. It is selected as the destination.',
+        ),
+      ).toBeVisible();
+      // Only lists that would become new copies can be unticked; the pre-selected one is kept.
+      expect(screen.getByRole('button', { name: /^Untick lists already/ })).toBeDisabled();
+      expect(await axe(document.body)).toHaveNoViolations();
+
+      await harness.user.click(screen.getByRole('button', { name: 'Start import' }));
+      await screen.findByRole('dialog', { name: 'Import finished' });
+      const titles = harness.server.getListsSnapshot().map((list) => list.title);
+      expect(titles.filter((title) => title === '🔄 Tasks')).toHaveLength(1);
+      expect(titles).toContain('🔄 Groceries');
+      expect(harness.server.getListsSnapshot()).toHaveLength(before + 1);
+      expect(sortedTitles(harness, listIdByTitle(harness, '🔄 Tasks'))).toEqual(
+        expect.arrayContaining(['Pay the rent']),
+      );
+    });
+
+    it('matches ignoring case, spacing and Unicode form, and takes the first of several matches', async () => {
+      const harness = await renderApp({ prepare: withLists('🔄 tasks', '🔄 TASKS ', '🔄 Tasks') });
+      await importFromMicrosoft(harness);
+
+      expect(destination('Tasks')).toHaveDisplayValue(
+        'Existing list: tasks (imported from Microsoft)',
+      );
+    });
+
+    it('keeps a new list for an unmarked list of the same name and warns about it as before', async () => {
+      const harness = await renderApp({ prepare: withLists('Tasks', '🔄 Tasks and more') });
+      await importFromMicrosoft(harness);
+
+      expect(destination('Tasks')).toHaveDisplayValue('A new list');
+      const card = includeBox('Tasks').closest('li') as HTMLElement;
+      expect(within(card).getByRole('textbox', { name: 'New list name' })).toHaveValue(
+        'Tasks (imported)',
+      );
+      expect(screen.getByText('Already in Google Tasks as “Tasks”.')).toBeVisible();
+      expect(
+        within(card).getByRole('option', { name: 'Existing list: Tasks' }),
+      ).toBeInTheDocument();
+      expect(
+        within(card).getByRole('option', {
+          name: 'Existing list: Tasks and more (imported from Microsoft)',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Untick lists already/ })).toHaveTextContent(
+        '(1)',
+      );
+    });
+
+    it('lets the user switch a pre-selected list to a new one and keeps a free name ready', async () => {
+      const harness = await renderApp({ prepare: withLists('🔄 Tasks') });
+      await importFromMicrosoft(harness);
+
+      await harness.user.selectOptions(destination('Tasks'), 'A new list');
+      const card = includeBox('Tasks').closest('li') as HTMLElement;
+      expect(within(card).getByRole('textbox', { name: 'New list name' })).toHaveValue(
+        'Tasks (imported)',
+      );
+      expect(screen.getByText('Already in Google Tasks as “Tasks”.')).toBeVisible();
+    });
   });
 
   it('stops when asked and keeps what was already created', async () => {
@@ -348,7 +436,7 @@ describe('import from Microsoft To Do', () => {
     await harness.user.click(screen.getByRole('button', { name: 'Start import' }));
     await screen.findByRole('dialog', { name: 'Import stopped' });
 
-    const created = harness.server.getTasksSnapshot(listIdByTitle(harness, 'Tasks'));
+    const created = harness.server.getTasksSnapshot(listIdByTitle(harness, '🔄 Tasks'));
     expect(created.length).toBeGreaterThan(0);
     expect(created.length).toBeLessThan(5);
   });

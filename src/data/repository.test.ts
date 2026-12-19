@@ -8,6 +8,7 @@ import {
 } from '../api/errors';
 import type { TasksApi } from '../api/tasksClient';
 import { compareByPosition } from '../domain/position';
+import { MAX_LIST_NAME_LENGTH } from '../domain/listMarker';
 import type { FakeTasksServer } from '../fake/fakeTasksServer';
 import { createApiHarness, type HarnessOptions } from '../test/harness';
 import { MutationQueue } from './mutationQueue';
@@ -661,6 +662,127 @@ describe('lists (tests 13, 20)', () => {
       times: 10,
     });
     await expect(repo.createList('Maybe')).rejects.toBeInstanceOf(UnconfirmedCreateError);
+  });
+});
+
+describe('imported-from-Microsoft list marker', () => {
+  const googleTitle = (fake: FakeTasksServer, id: string) =>
+    fake.getListsSnapshot().find((l) => l.id === id)?.title;
+
+  it('shows display names and the flag in the snapshot while Google keeps the raw title', async () => {
+    const { repo, fake } = setup();
+    fake.addList('🔄 Groceries', { id: 'L2' });
+    fake.addList('🔄 🔄 Odd', { id: 'L3' });
+    await repo.refreshAll();
+
+    expect(repo.getSnapshot().lists.map((l) => [l.title, l.imported])).toEqual([
+      ['Tasks', false],
+      ['Groceries', true],
+      ['🔄 Odd', true],
+    ]);
+    expect(googleTitle(fake, 'L2')).toBe('🔄 Groceries');
+  });
+
+  it('keeps the marker when a list is renamed, and a typed marker never adds one', async () => {
+    const { repo, fake } = setup();
+    fake.addList('🔄 Groceries', { id: 'L2' });
+    await repo.refreshAll();
+
+    await repo.renameList('L2', '  Shopping ');
+    expect(googleTitle(fake, 'L2')).toBe('🔄 Shopping');
+    expect(repo.getSnapshot().lists.find((l) => l.id === 'L2')).toMatchObject({
+      title: 'Shopping',
+      imported: true,
+    });
+
+    await repo.renameList('L1', '🔄 Home');
+    expect(googleTitle(fake, 'L1')).toBe('Home');
+    expect(repo.getSnapshot().lists.find((l) => l.id === 'L1')?.imported).toBe(false);
+  });
+
+  it('creates plain lists by default and marked lists on request, never doubling the marker', async () => {
+    const { repo, fake } = setup();
+    await repo.refreshAll();
+
+    const plain = await repo.createList('  Plain ');
+    const marked = await repo.createList(' 🔄 Marked ', { imported: true });
+    expect(googleTitle(fake, plain.id)).toBe('Plain');
+    expect(googleTitle(fake, marked.id)).toBe('🔄 Marked');
+    expect(marked).toMatchObject({ title: 'Marked', imported: true });
+    expect(repo.getSnapshot().lists.find((l) => l.id === marked.id)).toMatchObject({
+      title: 'Marked',
+      imported: true,
+    });
+  });
+
+  it('reconciles an ambiguous marked-list creation without duplicating it', async () => {
+    const { repo, fake } = setup();
+    await repo.refreshAll();
+    fake.fail({
+      match: (r) => r.method === 'POST' && r.path.endsWith('/users/@me/lists'),
+      network: true,
+      afterApply: true,
+    });
+    const created = await repo.createList('Once', { imported: true });
+    expect(fake.getListsSnapshot().filter((l) => l.title === '🔄 Once')).toHaveLength(1);
+    expect(created).toMatchObject({ title: 'Once', imported: true });
+  });
+
+  it('toggles the marker server-first, idempotently, and leaves other lists alone', async () => {
+    const { repo, fake } = setup();
+    fake.addList('Groceries', { id: 'L2' });
+    await repo.refreshAll();
+    const writes = () => fake.requests.filter((r) => r.method === 'PATCH').length;
+
+    await repo.setListImported('L2', true);
+    expect(googleTitle(fake, 'L2')).toBe('🔄 Groceries');
+    expect(repo.getSnapshot().lists.find((l) => l.id === 'L2')).toMatchObject({
+      title: 'Groceries',
+      imported: true,
+    });
+    expect(googleTitle(fake, 'L1')).toBe('Tasks');
+
+    const before = writes();
+    await repo.setListImported('L2', true);
+    expect(writes()).toBe(before);
+
+    await repo.setListImported('L2', false);
+    expect(googleTitle(fake, 'L2')).toBe('Groceries');
+    expect(repo.getSnapshot().lists.find((l) => l.id === 'L2')?.imported).toBe(false);
+  });
+
+  it('does not change the shown state when the server refuses, and drops a vanished list', async () => {
+    const { repo, fake } = setup();
+    fake.addList('Groceries', { id: 'L2' });
+    await repo.refreshAll();
+
+    fake.fail({ match: (r) => r.method === 'PATCH', status: 400 });
+    await expect(repo.setListImported('L2', true)).rejects.toBeInstanceOf(ApiError);
+    expect(repo.getSnapshot().lists.find((l) => l.id === 'L2')?.imported).toBe(false);
+    expect(googleTitle(fake, 'L2')).toBe('Groceries');
+
+    fake.fail({ match: (r) => r.method === 'PATCH', status: 404 });
+    await expect(repo.setListImported('L2', true)).rejects.toMatchObject({ kind: 'not_found' });
+    expect(repo.getSnapshot().lists.map((l) => l.id)).toEqual(['L1']);
+    await expect(repo.setListImported('missing', true)).rejects.toMatchObject({
+      reason: 'missing',
+    });
+  });
+
+  it('counts the marker against the title limit', async () => {
+    const { repo, fake } = setup();
+    fake.addList(`🔄 ${'a'.repeat(MAX_LIST_NAME_LENGTH)}`, { id: 'L2' });
+    fake.addList('b'.repeat(MAX_LIST_NAME_LENGTH + 1), { id: 'L3' });
+    await repo.refreshAll();
+
+    await expect(repo.renameList('L2', 'a'.repeat(MAX_LIST_NAME_LENGTH + 1))).rejects.toMatchObject(
+      { reason: 'too_long' },
+    );
+    await expect(repo.setListImported('L3', true)).rejects.toMatchObject({ reason: 'too_long' });
+    await expect(
+      repo.createList('c'.repeat(MAX_LIST_NAME_LENGTH + 1), { imported: true }),
+    ).rejects.toMatchObject({ reason: 'too_long' });
+    await expect(repo.createList('c'.repeat(MAX_LIST_NAME_LENGTH + 1))).resolves.toBeDefined();
   });
 });
 

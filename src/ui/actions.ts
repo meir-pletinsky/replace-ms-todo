@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { NewTaskInput, TaskRepository } from '../data/repository';
 import type { MoveTarget } from '../domain/moveRules';
 import { isImportantTitle } from '../domain/title';
-import type { TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
 import { useI18n } from '../i18n';
 import { useAnnouncer } from './announcer';
 import { displayTitle } from './viewModel';
@@ -64,6 +64,13 @@ export function useActions(repo: TaskRepository) {
       renameList: (listId: string, name: string) =>
         run(() => repo.renameList(listId, name), {
           success: t('live.listRenamed', { name: name.trim() }),
+          context: 'list',
+        }),
+      setListImported: (list: ListView, imported: boolean) =>
+        run(() => repo.setListImported(list.id, imported), {
+          success: t(imported ? 'live.listMarkedImported' : 'live.listUnmarkedImported', {
+            name: list.title,
+          }),
           context: 'list',
         }),
       deleteList: (listId: string, name: string) =>

@@ -177,7 +177,7 @@ describe('dropped fields and lists', () => {
     expect(result.lists[0]!.skipByDefault).toBe(true);
     expect(result.lists[1]!.skipByDefault).toBeUndefined();
     expect(result.lists[1]!.name).toBe('(untitled)');
-    expect(result.lists[2]!.name).toHaveLength(1024);
+    expect(result.lists[2]!.name).toHaveLength(1021);
     expect(result.report.map((e) => e.kind)).toEqual(['untitled', 'truncated_title']);
   });
 

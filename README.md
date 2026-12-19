@@ -10,7 +10,12 @@ A calm, [Microsoft To Do](https://todo.microsoft.com/)-inspired task manager tha
 
 ## The one rule
 
-Google Tasks is the **only** persistent data service. The **only** application-defined persistent marker is the literal `⭐ ` (star, then a space) at the start of a task title, meaning _Important_. Nothing else is persisted anywhere:
+Google Tasks is the **only** persistent data service. The app defines exactly **two** persistent markers, both plain text inside titles that Google Tasks stores itself:
+
+- the literal `⭐ ` (star, then a space) at the start of a **task** title, meaning _Important_;
+- the literal `🔄 ` (U+1F504, then a space) at the start of a **list** title, meaning _imported from Microsoft To Do_. The app hides it and shows such lists with a blue icon, but the Google Tasks UI shows it as ordinary text.
+
+Nothing else is persisted anywhere:
 
 - no `localStorage`, `sessionStorage`, `IndexedDB`, cookies or Cache API (language, theme and "was signed in" are not remembered either);
 - no Google Drive, Sheets, Calendar or Gmail access, no hidden "configuration" task or list, no metadata in notes or titles;
@@ -22,7 +27,7 @@ Reloading the page forgets all UI state and leaves your Google Tasks data untouc
 
 Supported (all native Google Tasks fields unless noted):
 
-- Task lists: list, create, rename, delete (with confirmation).
+- Task lists: list, create, rename, delete (with confirmation), and tag a list as **imported from Microsoft To Do** (the `🔄 ` title prefix, shown as a blue list icon) from its ⋯ menu.
 - Tasks: create, edit title and notes, complete/reopen, delete, **Important** (the `⭐ ` prefix), date-only **due date** (no time, no reminders), one level of **subtasks**.
 - Manual ordering with native positions: drag and drop **plus** a full keyboard alternative (Move up / Move down / Make subtask / Remove from parent), and moving tasks between lists.
 - Views computed in memory: **All**, **Important**, **Planned** (overdue / today / upcoming), **Completed**, per-list view, search (titles and notes) and view-only sorting.
@@ -37,8 +42,8 @@ Explicitly **not** supported (they would need storage the app is not allowed to 
 
 - Google's `https://www.googleapis.com/auth/tasks` scope is **sensitive**. Until the app is verified by Google it runs in _Testing_ mode: an "unverified app" warning is shown and only listed test users (max 100) can sign in.
 - Google Identity Services tokens last about an hour and cannot be refreshed silently. When a session expires the app shows a **Reconnect** banner; it never opens a sign-in popup on its own. Pending changes are kept in memory and replayed after you reconnect.
-- Only the exact sequence `⭐ ` (U+2B50 + space) at the start of a title is Important. Native Google Tasks shows it as literal text.
-- The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings. To skip lists you already imported, use **Untick lists already in Google Tasks** in the preview (it matches lists by name).
+- Only the exact sequence `⭐ ` (U+2B50 + space) at the start of a task title is Important, and only the exact sequence `🔄 ` (U+1F504 + space) at the start of a list title is the imported mark. Native Google Tasks shows both as literal text. Google documents a 1,024-character list-title limit; the app counts the marker against it (so names are limited to 1,021 characters) and treats the real limit as unverified until Phase 5.
+- The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings. Lists the import creates carry the `🔄 ` mark, so on a re-import a marked list with the same name is **pre-selected as the destination** instead of "A new list" (you can still change it; unmarked same-name lists are only warned about). To skip lists you already imported, use **Untick lists already in Google Tasks** in the preview (it matches lists by name). Lists imported before the mark existed can be tagged from the list's ⋯ menu.
 
 ## Getting started
 

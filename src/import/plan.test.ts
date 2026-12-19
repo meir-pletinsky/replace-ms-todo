@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskList, TaskRecord } from '../domain/types';
+import type { ListView, TaskRecord } from '../domain/types';
+import { MAX_LIST_NAME_LENGTH } from '../domain/listMarker';
 import {
   countPlan,
   countTasks,
   defaultChoices,
   findDuplicates,
   findExistingLists,
+  findImportedMatch,
   uniqueListName,
   type ImportPlan,
   type PlannedList,
@@ -27,8 +29,16 @@ const list = (sourceId: string, name: string, tasks: PlannedTask[] = []): Planne
   tasks,
 });
 
-const existing = (...titles: string[]): TaskList[] =>
-  titles.map((title, i) => ({ id: `E${i}`, title }));
+const existing = (...titles: string[]): ListView[] =>
+  titles.map((title, i) => ({ id: `E${i}`, title, imported: false }));
+
+/** Existing lists where titles ending in "*" carry the imported marker. */
+const marked = (...titles: string[]): ListView[] =>
+  titles.map((title, i) => ({
+    id: `E${i}`,
+    title: title.replace(/\*$/, ''),
+    imported: title.endsWith('*'),
+  }));
 
 describe('uniqueListName', () => {
   it('keeps free names and suffixes collisions case-insensitively', () => {
@@ -41,9 +51,9 @@ describe('uniqueListName', () => {
   });
 
   it('never exceeds the title limit and names blank lists', () => {
-    const long = 'x'.repeat(1024);
+    const long = 'x'.repeat(MAX_LIST_NAME_LENGTH);
     const name = uniqueListName(long, [long]);
-    expect(name.length).toBeLessThanOrEqual(1024);
+    expect(name.length).toBeLessThanOrEqual(MAX_LIST_NAME_LENGTH);
     expect(name.endsWith(' (imported)')).toBe(true);
     expect(uniqueListName('   ', [])).toBe('(untitled)');
   });
@@ -71,7 +81,7 @@ describe('findExistingLists', () => {
   });
 
   it('matches names that were shortened to fit the title limit and blank names', () => {
-    const long = 'x'.repeat(1024);
+    const long = 'x'.repeat(MAX_LIST_NAME_LENGTH);
     const copy = uniqueListName(long, [long]);
     expect(titles(long, long, copy, 'other')).toEqual([long, copy]);
     expect(titles('  ', '(untitled)')).toEqual(['(untitled)']);
@@ -96,6 +106,38 @@ describe('defaultChoices', () => {
       c: { mode: 'skip' },
       d: { mode: 'new', name: 'Home' },
     });
+  });
+
+  it('suggests an imported list of the same name as the destination instead of a new list', () => {
+    const plan: ImportPlan = {
+      source: 'microsoft',
+      report: [],
+      lists: [
+        list('a', 'Tasks'),
+        list('b', ' home '),
+        list('c', 'Work'),
+        list('d', 'Errands'),
+        { ...list('e', 'Flagged Emails'), skipByDefault: true },
+      ],
+    };
+    expect(defaultChoices(plan, marked('Tasks*', 'Home*', 'Work', 'Flagged Emails*'))).toEqual({
+      a: { mode: 'existing', listId: 'E0' },
+      b: { mode: 'existing', listId: 'E1' },
+      c: { mode: 'new', name: 'Work (imported)' },
+      d: { mode: 'new', name: 'Errands' },
+      e: { mode: 'skip' },
+    });
+  });
+});
+
+describe('findImportedMatch', () => {
+  it('picks the first marked list whose name equals the name, ignoring case, spacing and Unicode form', () => {
+    const lists = marked('Plain', 'Tasks', 'TASKS*', 'tasks*', 'Café*');
+    expect(findImportedMatch(' tasks ', lists)?.id).toBe('E2');
+    expect(findImportedMatch('Cafe\u0301', lists)?.id).toBe('E4');
+    expect(findImportedMatch('Plain', lists)).toBeUndefined();
+    expect(findImportedMatch('Tasks (imported)', lists)).toBeUndefined();
+    expect(findImportedMatch('Other', lists)).toBeUndefined();
   });
 });
 

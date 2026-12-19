@@ -212,13 +212,18 @@ export const ru: Record<MessageKey, Message> = {
   'list.clearCompleted.body':
     'Google Tasks скроет выполненные задачи списка «{name}» в своих списках. В этом приложении они останутся в разделе «Выполненные».',
   'list.failedBadge': 'Не загружен',
+  'list.markImported': 'Пометить как импортированный из Microsoft',
+  'list.unmarkImported': 'Снять пометку импорта',
+  'list.importedLabel': 'Импортирован из Microsoft To Do',
 
   'about.open': 'О приложении и ограничения',
   'about.title': 'О приложении AltToDo',
   'about.intro':
     'AltToDo — клиент, вдохновлённый Microsoft To Do, который хранит всё в ваших Google Tasks. У него нет собственного сервера и базы данных.',
   'about.star':
-    'Единственное условное обозначение, которое он добавляет, — звёздочка и пробел («⭐ ») в начале названия задачи; так задача помечается как важная. В самом Google Tasks этот префикс виден как обычный текст.',
+    'Для задач он добавляет одно условное обозначение: звёздочка и пробел («⭐ ») в начале названия задачи помечают её как важную. В самом Google Tasks этот префикс виден как обычный текст.',
+  'about.listMarker':
+    'Для списков он добавляет одно условное обозначение: «🔄 » (символ и пробел) в начале названия списка помечает список, импортированный из Microsoft To Do. Приложение скрывает его; в Google Tasks он виден как обычный текст.',
   'about.memory':
     'Язык, тема, выбранный раздел и поиск сохраняются только пока страница открыта и сбрасываются при перезагрузке.',
   'about.unsupported.title': 'Не поддерживается',
@@ -252,6 +257,8 @@ export const ru: Record<MessageKey, Message> = {
   'live.listCreated': 'Создан список «{name}».',
   'live.listRenamed': 'Список переименован в «{name}».',
   'live.listDeleted': 'Список «{name}» удалён.',
+  'live.listMarkedImported': 'Список «{name}» помечен как импортированный из Microsoft To Do.',
+  'live.listUnmarkedImported': 'Со списка «{name}» снята пометка импорта.',
   'live.cleared': 'Выполненные задачи очищены.',
 
   'error.generic': 'Что-то пошло не так. Повторите попытку.',
@@ -345,8 +352,12 @@ export const ru: Record<MessageKey, Message> = {
   'import.list.destination': 'Куда импортировать',
   'import.list.destination.new': 'Новый список',
   'import.list.destination.existing': 'Существующий список: {name}',
+  'import.list.destination.existingImported':
+    'Существующий список: {name} (импортирован из Microsoft)',
   'import.list.newName': 'Название нового списка',
   'import.list.exists': 'Уже есть в Google Tasks под названием «{name}».',
+  'import.list.existsImported':
+    'Ранее импортирован из Microsoft как «{name}». Он выбран как место назначения.',
   'import.preview.untickExisting':
     'Снять выбор со списков, которые уже есть в Google Tasks ({count})',
   'import.preview.incomplete':
@@ -359,7 +370,7 @@ export const ru: Record<MessageKey, Message> = {
   },
   'import.preview.skipDuplicates': 'Пропускать задачи, которые уже есть в списке назначения',
   'import.preview.twice':
-    'AltToDo не помнит прежние импорты. Повторный импорт тех же данных создаст дубликаты, а удалять что-либо автоматически приложение никогда не будет.',
+    'AltToDo не хранит записи о прежних импортах. У созданных им списков есть скрытый префикс 🔄, поэтому при следующем импорте они предлагаются как место назначения, но повторный импорт тех же данных в тот же список всё равно создаст дубликаты задач. Удалять что-либо автоматически приложение никогда не будет.',
   'import.preview.notes.title': 'Что нельзя скопировать точно',
   'import.preview.notes.hint':
     'Полный список будет в отчёте, который можно скачать после завершения импорта.',

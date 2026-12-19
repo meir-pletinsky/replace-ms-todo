@@ -18,12 +18,14 @@ import {
   validateTitleText,
 } from '../domain/title';
 import {
-  MAX_TITLE_LENGTH,
-  taskKey,
-  type Task,
-  type TaskList,
-  type TaskRecord,
-} from '../domain/types';
+  decodeListTitle,
+  encodeListTitle,
+  isImportedListTitle,
+  sanitizeListName,
+  toListView,
+  validateListName,
+} from '../domain/listMarker';
+import { taskKey, type ListView, type Task, type TaskList, type TaskRecord } from '../domain/types';
 import { ValidationError } from './errors';
 import type { MutationQueue } from './mutationQueue';
 
@@ -32,7 +34,8 @@ export type SyncState = 'idle' | 'updating' | 'error';
 
 /** Immutable view of the in-memory data, suitable for `useSyncExternalStore`. */
 export interface RepoSnapshot {
-  readonly lists: readonly TaskList[];
+  /** Lists with the imported marker already removed from `title` and exposed as `imported`. */
+  readonly lists: readonly ListView[];
   readonly tasks: readonly TaskRecord[];
   /** Per-list load state; a failed list is flagged, never presented as empty (spec §6). */
   readonly listStatus: Readonly<Record<string, ListStatus>>;
@@ -297,8 +300,9 @@ export class TaskRepository {
 
   // ---- lists -------------------------------------------------------------------------------
 
-  async createList(rawTitle: string): Promise<TaskList> {
-    const title = this.validListTitle(rawTitle);
+  async createList(rawName: string, options: { imported?: boolean } = {}): Promise<ListView> {
+    const imported = options.imported === true;
+    const title = encodeListTitle(this.validListName(rawName, imported), imported);
     return this.run(['lists'], async (gen) => {
       const known = new Set(this.lists.map((list) => list.id));
       let created: TaskList;
@@ -321,15 +325,36 @@ export class TaskRepository {
       this.putList(created);
       this.cache.set(created.id, new Map());
       this.statuses.set(created.id, 'loaded');
-      return created;
+      return toListView(created);
     });
   }
 
-  async renameList(listId: string, rawTitle: string): Promise<void> {
-    const title = this.validListTitle(rawTitle);
+  /** Renames a list; an "imported" marker already on the list is kept, never shown or edited. */
+  async renameList(listId: string, rawName: string): Promise<void> {
+    this.validListName(rawName, this.isImported(listId));
     await this.run(
       [listId],
       async (gen) => {
+        const imported = this.isImported(listId);
+        const title = encodeListTitle(this.validListName(rawName, imported), imported);
+        const updated = await this.api.renameTaskList(listId, title);
+        this.assertGen(gen);
+        this.putList(updated);
+      },
+      () => this.dropList(listId),
+    );
+  }
+
+  /** Adds or removes the "imported from Microsoft To Do" marker, server first like a rename. */
+  async setListImported(listId: string, imported: boolean): Promise<void> {
+    await this.run(
+      [listId],
+      async (gen) => {
+        const current = this.lists.find((list) => list.id === listId);
+        if (!current) throw new ValidationError('missing');
+        const { name } = decodeListTitle(current.title);
+        const title = encodeListTitle(this.validListName(name, imported), imported);
+        if (title === current.title) return;
         const updated = await this.api.renameTaskList(listId, title);
         this.assertGen(gen);
         this.putList(updated);
@@ -350,11 +375,17 @@ export class TaskRepository {
     });
   }
 
-  private validListTitle(raw: string): string {
-    const title = normalizeUserText(raw);
-    if (title.length === 0) throw new ValidationError('empty');
-    if (title.length > MAX_TITLE_LENGTH) throw new ValidationError('too_long');
-    return title;
+  private isImported(listId: string): boolean {
+    const current = this.lists.find((list) => list.id === listId);
+    return current !== undefined && isImportedListTitle(current.title);
+  }
+
+  /** The cleaned list name; the stored title is the name plus the marker, if any. */
+  private validListName(raw: string, imported: boolean): string {
+    const name = sanitizeListName(raw);
+    const problem = validateListName(name, imported);
+    if (problem) throw new ValidationError(problem);
+    return name;
   }
 
   private putList(list: TaskList): void {
@@ -696,7 +727,7 @@ export class TaskRepository {
     const paused = this.queue.isPaused;
     const busy = this.refreshing.size > 0 || (this.queue.pending > 0 && !paused);
     return {
-      lists: [...this.lists],
+      lists: this.lists.map(toListView),
       tasks,
       listStatus,
       loaded: this.loaded,

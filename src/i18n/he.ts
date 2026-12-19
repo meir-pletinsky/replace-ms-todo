@@ -201,13 +201,18 @@ export const he: Record<MessageKey, Message> = {
   'list.clearCompleted.body':
     'Google Tasks יסתיר את המשימות שהושלמו ב-“{name}” ברשימות שלו. הן יישארו גלויות תחת "הושלמו" באפליקציה הזו.',
   'list.failedBadge': 'הטעינה נכשלה',
+  'list.markImported': 'סימון כמיובאת מ-Microsoft',
+  'list.unmarkImported': 'הסרת סימון הייבוא',
+  'list.importedLabel': 'יובאה מ-Microsoft To Do',
 
   'about.open': 'אודות ומגבלות',
   'about.title': 'אודות AltToDo',
   'about.intro':
     'AltToDo הוא לקוח בהשראת Microsoft To Do שמאחסן הכול ב-Google Tasks שלכם. אין לו שרת או מסד נתונים משלו.',
   'about.star':
-    'ההסכמה היחידה שהוא מוסיף היא כוכב ורווח בתחילת כותרת המשימה (“⭐ ”), שמסמנים משימה כחשובה. Google Tasks מציג את התחילית כטקסט רגיל.',
+    'הוא מוסיף למשימות הסכמה אחת: כוכב ורווח בתחילת כותרת המשימה (“⭐ ”) מסמנים משימה כחשובה. Google Tasks מציג את התחילית כטקסט רגיל.',
+  'about.listMarker':
+    'הוא מוסיף לרשימות הסכמה אחת: “🔄 ” (סמל ורווח) בתחילת כותרת הרשימה מסמן רשימה שיובאה מ-Microsoft To Do. האפליקציה מסתירה אותו; ב-Google Tasks הוא מוצג כטקסט רגיל.',
   'about.memory':
     'שפה, ערכת נושא, התצוגה הנבחרת והחיפוש נשמרים רק כל עוד הדף פתוח, ומתאפסים בטעינה מחדש.',
   'about.unsupported.title': 'לא נתמך',
@@ -240,6 +245,8 @@ export const he: Record<MessageKey, Message> = {
   'live.listCreated': 'נוצרה הרשימה “{name}”.',
   'live.listRenamed': 'שם הרשימה שונה ל-“{name}”.',
   'live.listDeleted': 'הרשימה “{name}” נמחקה.',
+  'live.listMarkedImported': 'הרשימה “{name}” סומנה כמיובאת מ-Microsoft To Do.',
+  'live.listUnmarkedImported': 'סימון הייבוא הוסר מהרשימה “{name}”.',
   'live.cleared': 'המשימות שהושלמו נוקו.',
 
   'error.generic': 'משהו השתבש. נסו שוב.',
@@ -327,8 +334,10 @@ export const he: Record<MessageKey, Message> = {
   'import.list.destination': 'יעד',
   'import.list.destination.new': 'רשימה חדשה',
   'import.list.destination.existing': 'רשימה קיימת: {name}',
+  'import.list.destination.existingImported': 'רשימה קיימת: {name} (יובאה מ-Microsoft)',
   'import.list.newName': 'שם הרשימה החדשה',
   'import.list.exists': 'כבר קיימת ב-Google Tasks בשם “{name}”.',
+  'import.list.existsImported': 'כבר יובאה בעבר מ-Microsoft בשם “{name}”. היא נבחרה כיעד.',
   'import.preview.untickExisting': 'ביטול הסימון של רשימות שכבר קיימות ב-Google Tasks ({count})',
   'import.preview.incomplete':
     'חלק מרשימות Google שלכם עדיין נטענות, ולכן בדיקת הכפילויות עשויה להיות חלקית.',
@@ -339,7 +348,7 @@ export const he: Record<MessageKey, Message> = {
   },
   'import.preview.skipDuplicates': 'דילוג על משימות שכבר קיימות ברשימת היעד',
   'import.preview.twice':
-    'AltToDo לא זוכר ייבואים קודמים. ייבוא של אותם נתונים פעמיים יוצר משימות כפולות, ושום דבר לא נמחק אוטומטית.',
+    'AltToDo לא שומר תיעוד של ייבואים קודמים. לרשימות שהוא יוצר יש תחילית נסתרת 🔄, כך שייבוא מאוחר יותר יכול להציע אותן כיעד, אבל ייבוא של אותם נתונים פעמיים לאותה רשימה עדיין יוצר משימות כפולות. שום דבר לא נמחק אוטומטית.',
   'import.preview.notes.title': 'מה לא ניתן להעתיק במדויק',
   'import.preview.notes.hint': 'הרשימה המלאה נמצאת בדוח שאפשר להוריד בסיום הייבוא.',
   'import.start': 'התחלת הייבוא',
