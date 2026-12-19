@@ -29,7 +29,7 @@ Console: <https://console.cloud.google.com/>. Google renames menus from time to 
 1. **Create a project.** Project picker → **New project** → name `alttodo` (any name works) → **Create**, then select it.
 2. **Enable the API.** **APIs & Services → Library** → search **Google Tasks API** → **Enable**.
 3. **Configure the consent screen** (**Google Auth Platform**, formerly _APIs & Services → OAuth consent screen_):
-   1. **Get started** / **Branding**: App name `AltToDo`, your email as _User support email_ and _Developer contact_. Leave the logo, app domain and authorised domains empty for Testing mode.
+   1. **Get started** / **Branding**: App name `AltToDo`, your email as _User support email_ and _Developer contact_. Optionally upload the logo `branding/alttodo-logo-120.png` (square PNG, 120×120, well under Google's 1 MB limit; `branding/alttodo-logo-1024.png` and the editable `branding/alttodo-logo.svg` are also provided). Leave the app domain and authorised domains empty for Testing mode.
    2. **Audience**: choose **External**. Make sure **Publishing status = Testing** (do **not** click _Publish app_).
    3. **Audience → Test users → Add users**: add every Google account you will sign in with (up to 100). Accounts not listed here get "Access blocked: AltToDo has not completed the Google verification process".
    4. **Data access → Add or remove scopes**: select exactly these four, then **Update** and **Save**:
