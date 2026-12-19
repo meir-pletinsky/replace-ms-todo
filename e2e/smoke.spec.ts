@@ -59,6 +59,56 @@ test('fills the whole window on the sign-in screen and in the app', async ({ pag
   expect(nav!.y + nav!.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
 });
 
+test('keeps every list action reachable and shortens long list names with an ellipsis', async ({
+  page,
+}) => {
+  await signIn(page);
+  const nav = page.getByRole('navigation');
+  const longName = '🍽️ Cleaners+ Shopping list with a very long name that cannot possibly fit';
+  for (const name of [longName, 'Short', 'Another list', 'One more', 'And one more', 'Last one']) {
+    await nav.getByRole('button', { name: 'New list', exact: true }).click();
+    await page.getByRole('textbox', { name: 'List name' }).fill(name);
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(
+      nav.getByRole('button', { name: new RegExp(`^${name.slice(0, 5)}`) }),
+    ).toBeVisible();
+  }
+
+  const geometry = await nav.evaluate((element) => {
+    const navBox = element.getBoundingClientRect();
+    const rows = [...element.querySelectorAll('li')].filter((row) =>
+      row.querySelector('button[aria-label^="Actions for"]'),
+    );
+    return {
+      scrolls: element.scrollWidth > element.clientWidth,
+      rows: rows.map((row) => {
+        const more = row
+          .querySelector('button[aria-label^="Actions for"]')!
+          .getBoundingClientRect();
+        const label = row.querySelector('bdi')!.parentElement!;
+        const count = label.nextElementSibling!.getBoundingClientRect();
+        return {
+          text: row.querySelector('bdi')!.textContent,
+          moreVisible: more.right <= navBox.right && more.width > 0,
+          truncated: label.scrollWidth > label.clientWidth,
+          ellipsis: getComputedStyle(label).textOverflow === 'ellipsis',
+          gap: count.left - label.getBoundingClientRect().right,
+        };
+      }),
+    };
+  });
+
+  expect(geometry.scrolls).toBe(false);
+  expect(geometry.rows.length).toBeGreaterThanOrEqual(10);
+  for (const row of geometry.rows) {
+    expect(row.moreVisible, `${row.text}: actions button is visible`).toBe(true);
+    expect(row.gap, `${row.text}: space before the task count`).toBeGreaterThanOrEqual(6);
+  }
+  const long = geometry.rows.find((row) => row.text === longName);
+  expect(long?.truncated).toBe(true);
+  expect(long?.ellipsis).toBe(true);
+});
+
 test('creates, stars, completes and reorders a task', async ({ page }) => {
   await signIn(page);
   await page

@@ -47,16 +47,47 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalM,
     boxSizing: 'border-box',
     height: '100%',
+    overflowX: 'hidden',
     overflowY: 'auto',
   },
   brand: { margin: 0, fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold },
-  list: { margin: 0, padding: 0, display: 'grid', gap: tokens.spacingVerticalXXS },
-  item: { listStyle: 'none', display: 'flex', alignItems: 'center' },
-  entry: { flexGrow: 1, justifyContent: 'flex-start', minWidth: 0, textAlign: 'start' },
+  // A single column that may shrink below the width of a long list name.
+  list: {
+    margin: 0,
+    padding: 0,
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    gap: tokens.spacingVerticalXXS,
+  },
+  item: { listStyle: 'none', display: 'flex', alignItems: 'center', minWidth: 0 },
+  entry: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    minWidth: 0,
+    maxWidth: 'none',
+    textAlign: 'start',
+  },
+  more: { flexShrink: 0 },
   current: { backgroundColor: tokens.colorNeutralBackground1Selected },
-  label: { flexGrow: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  count: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },
-  failed: { color: tokens.colorPaletteRedForeground1, fontSize: tokens.fontSizeBase200 },
+  label: {
+    flexGrow: 1,
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  count: {
+    flexShrink: 0,
+    marginInlineStart: tokens.spacingHorizontalS,
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
+  },
+  failed: {
+    flexShrink: 0,
+    marginInlineStart: tokens.spacingHorizontalS,
+    color: tokens.colorPaletteRedForeground1,
+    fontSize: tokens.fontSizeBase200,
+  },
   heading: {
     margin: 0,
     fontSize: tokens.fontSizeBase200,
@@ -152,7 +183,7 @@ export function Sidebar({
                 aria-current={current ? 'page' : undefined}
                 onClick={() => onSelect(target)}
               >
-                <span className={styles.label}>
+                <span className={styles.label} title={list.title}>
                   <bdi dir="auto">{list.title}</bdi>
                 </span>
                 {failed ? (
@@ -173,6 +204,7 @@ export function Sidebar({
                 <MenuTrigger disableButtonEnhancement>
                   <Button
                     appearance="subtle"
+                    className={styles.more}
                     icon={<AppIcon name="more" />}
                     aria-label={t('list.actions', { name: list.title })}
                   />
