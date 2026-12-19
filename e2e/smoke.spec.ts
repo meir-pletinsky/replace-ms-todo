@@ -44,6 +44,32 @@ test('shows a sign-in screen first and no tasks until signed in', async ({ page 
   await expect(page.getByText('Buy groceries')).toHaveCount(0);
 });
 
+test('serves the logo icons from the base path with the right content types', async ({ page }) => {
+  const expected: Record<string, RegExp> = {
+    '.svg': /^image\/svg\+xml/,
+    '.ico': /^image\/(x-icon|vnd\.microsoft\.icon)/,
+    '.png': /^image\/png/,
+  };
+  for (const path of ['./', 'privacy.html']) {
+    await page.goto(path);
+    const hrefs = await page
+      .locator('head link[rel="icon"], head link[rel="apple-touch-icon"]')
+      .evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href));
+    expect(hrefs.map((href) => new URL(href).pathname)).toEqual([
+      '/replace-ms-todo/favicon.svg',
+      '/replace-ms-todo/favicon.ico',
+      '/replace-ms-todo/apple-touch-icon.png',
+    ]);
+    for (const href of hrefs) {
+      const response = await page.request.get(href);
+      expect(response.status(), href).toBe(200);
+      const extension = href.slice(href.lastIndexOf('.'));
+      expect(response.headers()['content-type'], href).toMatch(expected[extension]!);
+      expect((await response.body()).length, href).toBeGreaterThan(100);
+    }
+  }
+});
+
 test('fills the whole window on the sign-in screen and in the app', async ({ page }) => {
   const filled = () =>
     page.evaluate(

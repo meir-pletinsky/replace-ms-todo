@@ -18,6 +18,7 @@ import { useI18n } from '../i18n';
 import type { Actions } from './actions';
 import { LanguageSelect } from './controls';
 import { AppIcon, type IconName } from './icons';
+import { LogoMark } from './LogoMark';
 import type { View } from './viewModel';
 
 export type ListDialog =
@@ -50,7 +51,14 @@ const useStyles = makeStyles({
     overflowX: 'hidden',
     overflowY: 'auto',
   },
-  brand: { margin: 0, fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold },
+  brand: {
+    margin: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase500,
+    fontWeight: tokens.fontWeightSemibold,
+  },
   // A single column that may shrink below the width of a long list name.
   list: {
     margin: 0,
@@ -158,7 +166,10 @@ export function Sidebar({
 
   return (
     <nav className={styles.nav} aria-label={t('nav.main')}>
-      <h2 className={styles.brand}>{t('app.name')}</h2>
+      <h2 className={styles.brand}>
+        <LogoMark size={24} />
+        {t('app.name')}
+      </h2>
 
       <ul className={styles.list}>
         {entry({ kind: 'all' }, 'list', t('nav.all'))}

@@ -13,6 +13,7 @@ import type { AuthController, AuthFailure } from '../auth/types';
 import { useI18n } from '../i18n';
 import { DemoBadge, LanguageSelect } from './controls';
 import { AboutDialog, privacyUrl } from './dialogs';
+import { LogoMark } from './LogoMark';
 
 const useStyles = makeStyles({
   page: {
@@ -38,6 +39,7 @@ const useStyles = makeStyles({
     justifyContent: 'space-between',
   },
   links: { display: 'flex', gap: tokens.spacingHorizontalM, alignItems: 'center' },
+  brand: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM },
 });
 
 export function SignIn({
@@ -59,7 +61,10 @@ export function SignIn({
     <main className={styles.page}>
       <div className={styles.card}>
         <div>
-          <Title1 as="h1">{t('app.name')}</Title1>
+          <div className={styles.brand}>
+            <LogoMark size={44} />
+            <Title1 as="h1">{t('app.name')}</Title1>
+          </div>
           <p>{t('app.tagline')}</p>
         </div>
         {demo ? <DemoBadge /> : null}

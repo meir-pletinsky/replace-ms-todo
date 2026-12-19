@@ -74,7 +74,8 @@ For local development copy `.env.example` to `.env.local` and fill the values in
 | `npm run test:coverage` | Same with coverage and the thresholds (≥ 90 % lines and branches on `src/domain`, `src/api`, `src/data`, `src/import`; ≥ 80 % overall) |
 | `npm run e2e`           | Playwright smoke suite against a fake-mode build served by `vite preview`                                                              |
 | `npm run build`         | Type-check and production build into `dist/` (base path `/replace-ms-todo/`)                                                           |
-| `npm run check:bundle`  | Verifies `dist/`: CSP present, only allowed scopes and hosts, no fake backend, no secrets, correct base                                |
+| `npm run check:bundle`  | Verifies `dist/`: CSP present, only allowed scopes and hosts, no fake backend, no secrets, correct base, icons linked                  |
+| `npm run icons`         | Regenerates `public/favicon.ico` and `public/apple-touch-icon.png` from the SVG artwork (needs Playwright's Chromium)                  |
 | `npm run verify`        | typecheck, lint, format check, coverage tests, build and bundle check                                                                  |
 
 The first `npm run e2e` needs a browser: `npx playwright install chromium`.
@@ -106,7 +107,9 @@ The acceptance test numbers from spec §11 map to these suites; live checks that
 | `src/i18n`         | `en`, `he`, `ru` catalogues                                                           |
 | `src/fake`         | In-memory fake Google/Microsoft backends (excluded from production bundles)           |
 | `src/safety`       | Negative-scope, CSP/Pages and bundle-checker tests                                    |
-| `tools`, `scripts` | CSP definition and the production bundle checker                                      |
+| `tools`, `scripts` | CSP definition, the production bundle checker and the icon generator                  |
+| `branding`         | The AltToDo logo (SVG and PNGs) used for the OAuth consent screens                    |
+| `public`           | Favicon (`favicon.svg` small-size variant, `favicon.ico`) and `apple-touch-icon.png`  |
 | `docs`             | The specification, its archived original and the Phase 5 checklist                    |
 
 ## Deployment (GitHub Pages)

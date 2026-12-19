@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 export const FAKE_BACKEND_SENTINEL = 'ALTTODO_FAKE_BACKEND_SENTINEL_7f3a';
 const BASE_PATH = '/replace-ms-todo/';
 const PAGES = ['index.html', 'redirect.html', 'privacy.html'];
+// Pages that show a brand mark must link every icon under the Pages base path (spec §9.1 / icon notes).
+const ICON_PAGES = ['index.html', 'privacy.html'];
+const ICON_FILES = ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'];
 
 const FORBIDDEN = [
   { pattern: /drive\.googleapis\.com/i, label: 'Google Drive host' },
@@ -54,8 +57,18 @@ export function checkBundle(distDir) {
     if (page === 'index.html' && !html.includes(`${BASE_PATH}assets/`)) {
       problems.push(`index.html: assets are not served from ${BASE_PATH}`);
     }
+    if (ICON_PAGES.includes(page)) {
+      for (const icon of ICON_FILES) {
+        if (!html.includes(`href="${BASE_PATH}${icon}"`)) {
+          problems.push(`${page}: missing icon link ${BASE_PATH}${icon}`);
+        }
+      }
+    }
   }
 
+  for (const icon of ICON_FILES) {
+    if (!existsSync(join(distDir, icon))) problems.push(`missing icon file ${icon}`);
+  }
   const textFiles = walk(distDir).filter((f) => /\.(html|js|mjs|css|json|svg|map|txt)$/.test(f));
   for (const file of textFiles) {
     const rel = relative(distDir, file).replaceAll('\\', '/');
