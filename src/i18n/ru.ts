@@ -346,6 +346,9 @@ export const ru: Record<MessageKey, Message> = {
   'import.list.destination.new': 'Новый список',
   'import.list.destination.existing': 'Существующий список: {name}',
   'import.list.newName': 'Название нового списка',
+  'import.list.exists': 'Уже есть в Google Tasks под названием «{name}».',
+  'import.preview.untickExisting':
+    'Снять выбор со списков, которые уже есть в Google Tasks ({count})',
   'import.preview.incomplete':
     'Некоторые ваши списки Google ещё загружаются, поэтому проверка дубликатов может быть неполной.',
   'import.preview.duplicates': {

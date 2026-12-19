@@ -179,7 +179,7 @@ Use a Microsoft personal account that has at least: one list with several tasks,
 - [ ] **Start import** and watch the progress. Cancel once midway to confirm it stops cleanly and the report says what was and was not created; then import again into a fresh list.
 - [ ] In native Google Tasks verify: High importance became `⭐ <title>`; steps became subtasks in the same order; completed tasks are completed (their original completion time is not kept, and the report says so); due dates show the **same calendar day** as in Microsoft To Do; HTML notes became readable plain text with line breaks; order matches Microsoft To Do.
 - [ ] Download the **report** (CSV and JSON): reminders, repeat rules, categories, attachments, linked resources, creation dates and any truncation or failures are listed; nothing was silently written into titles or notes.
-- [ ] Run the wizard a second time and confirm the duplicate warning appears when you pick "merge into existing list". Never rely on the app to remove duplicates.
+- [ ] Run the wizard a second time. Lists already in Google Tasks are marked "Already in Google Tasks as …", and **Untick lists already in Google Tasks** leaves only the new ones ticked. Also confirm the duplicate warning appears when you pick "merge into existing list". Never rely on the app to remove duplicates.
 - [ ] After closing the wizard, nothing from Microsoft remains in browser storage (see M1) and Microsoft hosts are no longer contacted.
 
 ## 8. Visual and device review

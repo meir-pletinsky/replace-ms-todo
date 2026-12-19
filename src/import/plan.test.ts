@@ -5,6 +5,7 @@ import {
   countTasks,
   defaultChoices,
   findDuplicates,
+  findExistingLists,
   uniqueListName,
   type ImportPlan,
   type PlannedList,
@@ -45,6 +46,35 @@ describe('uniqueListName', () => {
     expect(name.length).toBeLessThanOrEqual(1024);
     expect(name.endsWith(' (imported)')).toBe(true);
     expect(uniqueListName('   ', [])).toBe('(untitled)');
+  });
+});
+
+describe('findExistingLists', () => {
+  const titles = (name: string, ...existingTitles: string[]) =>
+    findExistingLists(name, existing(...existingTitles)).map((entry) => entry.title);
+
+  it('finds the same name, ignoring case and spacing, and earlier "(imported)" copies', () => {
+    expect(
+      titles(
+        ' Work ',
+        'home',
+        'WORK',
+        'Work (imported)',
+        'work (Imported 2)',
+        'Work (imported 12)',
+        'Work (imported x)',
+        'Work (imported 2) extra',
+        'Workshop',
+      ),
+    ).toEqual(['WORK', 'Work (imported)', 'work (Imported 2)', 'Work (imported 12)']);
+    expect(titles('Work', 'Home', 'Errands')).toEqual([]);
+  });
+
+  it('matches names that were shortened to fit the title limit and blank names', () => {
+    const long = 'x'.repeat(1024);
+    const copy = uniqueListName(long, [long]);
+    expect(titles(long, long, copy, 'other')).toEqual([long, copy]);
+    expect(titles('  ', '(untitled)')).toEqual(['(untitled)']);
   });
 });
 

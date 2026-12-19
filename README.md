@@ -38,7 +38,7 @@ Explicitly **not** supported (they would need storage the app is not allowed to 
 - Google's `https://www.googleapis.com/auth/tasks` scope is **sensitive**. Until the app is verified by Google it runs in _Testing_ mode: an "unverified app" warning is shown and only listed test users (max 100) can sign in.
 - Google Identity Services tokens last about an hour and cannot be refreshed silently. When a session expires the app shows a **Reconnect** banner; it never opens a sign-in popup on its own. Pending changes are kept in memory and replayed after you reconnect.
 - Only the exact sequence `⭐ ` (U+2B50 + space) at the start of a title is Important. Native Google Tasks shows it as literal text.
-- The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings.
+- The Microsoft import is not idempotent across sessions (nothing is remembered): running it twice duplicates tasks unless you merge into an existing list and use the duplicate warnings. To skip lists you already imported, use **Untick lists already in Google Tasks** in the preview (it matches lists by name).
 
 ## Getting started
 

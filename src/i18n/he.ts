@@ -328,6 +328,8 @@ export const he: Record<MessageKey, Message> = {
   'import.list.destination.new': 'רשימה חדשה',
   'import.list.destination.existing': 'רשימה קיימת: {name}',
   'import.list.newName': 'שם הרשימה החדשה',
+  'import.list.exists': 'כבר קיימת ב-Google Tasks בשם “{name}”.',
+  'import.preview.untickExisting': 'ביטול הסימון של רשימות שכבר קיימות ב-Google Tasks ({count})',
   'import.preview.incomplete':
     'חלק מרשימות Google שלכם עדיין נטענות, ולכן בדיקת הכפילויות עשויה להיות חלקית.',
   'import.preview.duplicates': {

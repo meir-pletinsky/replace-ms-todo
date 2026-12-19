@@ -68,6 +68,24 @@ export function uniqueListName(name: string, taken: Iterable<string>): string {
   return candidate;
 }
 
+/**
+ * Existing lists that look like an earlier import of `name`: the same name, or the name with the
+ * "(imported)" suffix `uniqueListName` adds. Lets the preview offer to leave those lists out.
+ */
+export function findExistingLists(name: string, existing: readonly TaskList[]): TaskList[] {
+  const base = truncateAtCodePoint(name.trim() || UNTITLED, MAX_TITLE_LENGTH).value;
+  const stem = norm(truncateAtCodePoint(base, MAX_TITLE_LENGTH - IMPORTED_SUFFIX.length - 8).value);
+  const numbered = `${stem} (imported `;
+  return existing.filter((list) => {
+    const title = norm(list.title);
+    return (
+      title === norm(base) ||
+      title === `${stem}${IMPORTED_SUFFIX}` ||
+      (title.startsWith(numbered) && /^\d+\)$/.test(title.slice(numbered.length)))
+    );
+  });
+}
+
 /** Default mapping: every list becomes a new list unless it is skipped by default (spec §9.2). */
 export function defaultChoices(
   plan: ImportPlan,

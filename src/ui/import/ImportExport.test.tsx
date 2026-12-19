@@ -460,6 +460,55 @@ describe('import from an export file', () => {
     expect(harness.server.getTasksSnapshot('list-main')).toHaveLength(before);
   });
 
+  it('lets lists that already exist in Google Tasks be unticked in one go', async () => {
+    const downloads = captureDownloads();
+    const harness = await renderApp();
+    const file = await exportedFile(harness, downloads);
+    const before = harness.server.getListsSnapshot().length;
+
+    await chooseFile(harness, file);
+    await screen.findByRole('dialog', { name: 'Review before importing' });
+    expect(screen.getByText('Already in Google Tasks as “Home”.')).toBeVisible();
+    const untick = () => screen.getByRole('button', { name: /^Untick lists already in Google/ });
+    expect(untick()).toHaveTextContent('(4)');
+
+    // A list the user deliberately sends to an existing list is left alone.
+    const card = includeBox('My Tasks').closest('li') as HTMLElement;
+    await harness.user.selectOptions(
+      within(card).getByRole('combobox', { name: 'Destination' }),
+      'Existing list: My Tasks',
+    );
+    expect(untick()).toHaveTextContent('(3)');
+    await harness.user.click(untick());
+
+    expect(includeBox('My Tasks')).toBeChecked();
+    for (const other of ['Home', 'עבודה', 'Проекты']) expect(includeBox(other)).not.toBeChecked();
+    expect(untick()).toBeDisabled();
+
+    await harness.user.click(includeBox('Home'));
+    expect(untick()).toBeEnabled();
+    expect(untick()).toHaveTextContent('(1)');
+    await harness.user.click(includeBox('Home'));
+    await harness.user.click(screen.getByRole('button', { name: 'Start import' }));
+    await screen.findByRole('dialog', { name: 'Import finished' });
+    expect(harness.server.getListsSnapshot()).toHaveLength(before);
+  });
+
+  it('cannot start once every list has been unticked', async () => {
+    const downloads = captureDownloads();
+    const harness = await renderApp();
+    const file = await exportedFile(harness, downloads);
+
+    await chooseFile(harness, file);
+    await screen.findByRole('dialog', { name: 'Review before importing' });
+    await harness.user.click(
+      screen.getByRole('button', { name: /^Untick lists already in Google/ }),
+    );
+
+    expect(screen.getByRole('button', { name: 'Start import' })).toBeDisabled();
+    expect(await axe(document.body)).toHaveNoViolations();
+  });
+
   it('appends to an existing list when duplicates are not skipped', async () => {
     const downloads = captureDownloads();
     const harness = await renderApp();

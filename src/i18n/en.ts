@@ -333,6 +333,8 @@ export const en = {
   'import.list.destination.new': 'A new list',
   'import.list.destination.existing': 'Existing list: {name}',
   'import.list.newName': 'New list name',
+  'import.list.exists': 'Already in Google Tasks as “{name}”.',
+  'import.preview.untickExisting': 'Untick lists already in Google Tasks ({count})',
   'import.preview.incomplete':
     'Some of your Google lists are still loading, so the duplicate check may be incomplete.',
   'import.preview.duplicates': {

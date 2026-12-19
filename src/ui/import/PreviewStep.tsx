@@ -1,4 +1,12 @@
-import { Checkbox, Field, Input, Select, makeStyles, tokens } from '@fluentui/react-components';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Select,
+  makeStyles,
+  tokens,
+} from '@fluentui/react-components';
 import { useMemo } from 'react';
 import type { RepoSnapshot } from '../../data/repository';
 import {
@@ -6,6 +14,7 @@ import {
   countTasks,
   defaultChoices,
   findDuplicates,
+  findExistingLists,
   uniqueListName,
   type ImportPlan,
   type ListChoice,
@@ -122,6 +131,28 @@ export function PreviewStep({
   }, [plan, rows, snapshot.tasks]);
 
   const includedIds = new Set(includedLists(plan, rows).map((list) => list.sourceId));
+
+  // Lists that would be created again although Google Tasks already has a list of that name.
+  const existingMatches = useMemo(() => {
+    const matches = new Map<string, string>();
+    for (const list of plan.lists) {
+      const [match] = findExistingLists(list.name, snapshot.lists);
+      if (match) matches.set(list.sourceId, match.title);
+    }
+    return matches;
+  }, [plan.lists, snapshot.lists]);
+  const untickable = plan.lists.filter((list) => {
+    const row = rows[list.sourceId];
+    return row?.include === true && row.target === NEW_LIST && existingMatches.has(list.sourceId);
+  });
+  const untickExisting = () => {
+    const next: Record<string, Row> = { ...rows };
+    for (const list of untickable) {
+      const row = next[list.sourceId];
+      if (row) next[list.sourceId] = { ...row, include: false };
+    }
+    onRowsChange(next);
+  };
   const unreadable = plan.report.filter((entry) => entry.kind === 'list_unreadable');
   const notes = summarizeReport(
     plan.report.filter(
@@ -146,6 +177,13 @@ export function PreviewStep({
           <h3 id="import-preview-lists" className={styles.heading}>
             {t('import.preview.lists')}
           </h3>
+          {existingMatches.size > 0 ? (
+            <div>
+              <Button disabled={untickable.length === 0} onClick={untickExisting}>
+                {t('import.preview.untickExisting', { count: untickable.length })}
+              </Button>
+            </div>
+          ) : null}
           <ul className={styles.lists}>
             {plan.lists.map((list) => {
               const row = rows[list.sourceId];
@@ -164,6 +202,11 @@ export function PreviewStep({
                     {t('import.list.counts', { tasks: counts.tasks, subtasks: counts.subtasks })}
                     {list.skipByDefault ? ` · ${t('import.list.optIn')}` : ''}
                   </span>
+                  {existingMatches.has(list.sourceId) ? (
+                    <span dir="auto" className={styles.warning}>
+                      {t('import.list.exists', { name: existingMatches.get(list.sourceId) ?? '' })}
+                    </span>
+                  ) : null}
                   {row.include ? (
                     <>
                       <Field label={t('import.list.destination')}>
